@@ -259,6 +259,56 @@
     transition:opacity 0.2s; z-index:400;
   }
   .toast.show{opacity:1;}
+
+  /* ---------- Phone layout ---------- */
+  .lead-btn{display:inline-block;padding:8px 14px;border-radius:9px;font-weight:700;font-size:.82rem;text-decoration:none;margin:2px 6px 2px 0;background:#EEF0FB;color:var(--navy)}
+  .lead-btn.wa{background:#E4F7EE;color:#12744F}
+  .lead-btn.mail{background:#F5F5FB;color:var(--ink-soft)}
+  @media (max-width:760px){
+    header.top{position:static;padding:12px 14px;flex-wrap:wrap;gap:10px}
+    header.top h1{font-size:1rem}
+    header.top .sub{display:none}
+    .hdr-right{gap:8px;flex-wrap:wrap}
+    .hdr-right .who{display:none}
+    .hdr-right .btn{padding:7px 11px;font-size:.78rem}
+    .tabbar{top:0;padding:0 6px;scrollbar-width:none}
+    .tabbar::-webkit-scrollbar{display:none}
+    .tab-btn{padding:13px 14px}
+    .tab-btn[data-tab=leads]{order:-1}
+    .tab-panel{overflow-x:auto}
+    main{padding:14px 12px 70px}
+    .panel{overflow-x:auto}
+    .panel-head{padding:14px 14px;gap:8px;flex-wrap:wrap}
+    .filter-bar{padding:12px 14px}
+    th,td{padding:11px 12px}
+    .activity-item{padding:12px 14px}
+    .modal-overlay{padding:12px 8px}
+    .modal{padding:20px 16px;border-radius:14px}
+    .grid-2{grid-template-columns:1fr}
+    .toast{max-width:92vw;text-align:center}
+    /* Leads as cards */
+    .leads-table,.leads-table tbody,.leads-table tr,.leads-table td{display:block;width:100%}
+    .leads-table thead{display:none}
+    .leads-table tr{margin:0 0 12px;padding:14px;border:1px solid var(--border);border-left:5px solid var(--border);border-radius:12px;background:#fff;box-shadow:var(--shadow)}
+    .leads-table tr.lead-new{border-left-color:var(--accent);background:#FFFBF3}
+    .leads-table tr:hover td{background:transparent}
+    .leads-table td{padding:3px 0;border:none;font-size:.88rem}
+    .leads-table td.school-name{font-size:1.02rem}
+    .leads-table td[data-label]:not(.school-name):not(.lead-actions)::before{content:attr(data-label) "  ";font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:var(--ink-soft)}
+    .leads-table td.lead-contact{font-weight:600}
+    .leads-table td.lead-contact::before{display:none}
+    .leads-table td.lead-reach{padding:8px 0}
+    .leads-table td.lead-reach::before{display:none}
+    .leads-table td.lead-reach div{margin:2px 0;word-break:break-word}
+    .leads-table td.lead-msg{max-width:none!important;color:var(--ink-soft)}
+    .leads-table td.lead-status{padding-top:8px}
+    .leads-table .lead-status-select{padding:9px 10px!important;font-size:.9rem!important}
+    .leads-table td.lead-actions{text-align:right;padding-top:6px}
+    #tab-leads .panel{background:transparent;border:none;box-shadow:none;overflow:visible}
+    #tab-leads .panel-head{background:var(--panel);border:1px solid var(--border);border-radius:12px;margin-bottom:10px}
+    #tab-leads .filter-bar{border:none;padding:0 0 12px}
+    #leadsTableWrap{padding:0}
+  }
 </style>
 </head>
 <body>
@@ -1057,6 +1107,7 @@ function showLogin() {
   $('#appShell').style.display = 'none';
 }
 function showApp() {
+  if (window.innerWidth <= 760 && !window.__mobTab) { window.__mobTab = 1; setTimeout(() => { const b = document.querySelector('[data-tab="leads"]'); if (b) b.click(); }, 0); }
   $('#loginOverlay').style.display = 'none';
   $('#appShell').style.display = 'block';
   // If we were opened from website-builder.html's "Register this school in
@@ -2327,28 +2378,29 @@ function renderLeadsTable() {
     wrap.innerHTML = '<div class="empty-state">No leads match these filters.</div>';
     return;
   }
+  const waNum = p => { const d = String(p).replace(/\D/g,''); return (d.length===10?'91':'') + d; };
   wrap.innerHTML = `
-    <table>
+    <table class="leads-table">
       <thead><tr><th>School</th><th>Contact</th><th>Reach</th><th>Message</th><th>Received</th><th>Status</th><th></th></tr></thead>
       <tbody>
         ${rows.map(l => `
-          <tr>
-            <td class="school-name">${l.schoolName ? esc(l.schoolName) : '<span style="color:var(--ink-soft);">—</span>'}${l.source === 'demo' ? ' <span style="background:#fff4de;color:#a85f0b;border-radius:6px;padding:1px 6px;font-size:.7rem;font-weight:700;">DEMO</span>' : ''}</td>
-            <td>${esc(l.contactName)}</td>
-            <td>
-              ${l.email ? `<div><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></div>` : ''}
-              ${l.phone ? `<div><a href="tel:${esc(l.phone)}">${esc(l.phone)}</a> · <a href="https://wa.me/${esc((String(l.phone).replace(/\D/g,'').length===10?'91':'')+String(l.phone).replace(/\D/g,''))}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
+          <tr class="${l.status === 'new' ? 'lead-new' : ''}">
+            <td class="school-name">${l.schoolName ? esc(l.schoolName) : '<span style="color:var(--ink-soft);">—</span>'}${l.source === 'demo' ? ' <span style="background:#fff4de;color:#a85f0b;border-radius:6px;padding:1px 6px;font-size:.7rem;font-weight:700;">DEMO</span>' : ''}${l.status === 'new' ? ' <span style="background:#A85F0B;color:#fff;border-radius:6px;padding:1px 6px;font-size:.7rem;font-weight:700;">NEW</span>' : ''}</td>
+            <td class="lead-contact" data-label="Contact">${esc(l.contactName)}</td>
+            <td class="lead-reach" data-label="Reach">
+              ${l.phone ? `<div><a class="lead-btn" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a><a class="lead-btn wa" href="https://wa.me/${esc(waNum(l.phone))}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
+              ${l.email ? `<div><a class="lead-btn mail" href="mailto:${esc(l.email)}">✉ ${esc(l.email)}</a></div>` : ''}
             </td>
-            <td style="max-width:280px; white-space:normal;" title="${l.message ? esc(l.message) : ''}">${l.message ? esc(l.message.length > 140 ? l.message.slice(0, 140) + '…' : l.message) : '<span style="color:var(--ink-soft);">—</span>'}</td>
-            <td>${relativeTime(l.createdAt)}</td>
-            <td>
+            <td class="lead-msg" data-label="Message" style="max-width:280px; white-space:normal;" title="${l.message ? esc(l.message) : ''}">${l.message ? esc(l.message.length > 140 ? l.message.slice(0, 140) + '…' : l.message) : '<span style="color:var(--ink-soft);">—</span>'}</td>
+            <td data-label="Received">${relativeTime(l.createdAt)}</td>
+            <td class="lead-status" data-label="Status">
               <select class="lead-status-select" data-id="${l.id}" style="padding:4px 8px; border-radius:8px; border:1px solid var(--border); font-family:inherit; font-size:0.78rem;">
                 <option value="new" ${l.status === 'new' ? 'selected' : ''}>New</option>
                 <option value="contacted" ${l.status === 'contacted' ? 'selected' : ''}>Contacted</option>
                 <option value="closed" ${l.status === 'closed' ? 'selected' : ''}>Closed</option>
               </select>
             </td>
-            <td><button class="btn btn-light btn-sm lead-del" data-id="${l.id}" style="color:#b3261e">Delete</button></td>
+            <td class="lead-actions"><button class="btn btn-light btn-sm lead-del" data-id="${l.id}" style="color:#b3261e">Delete</button></td>
           </tr>
         `).join('')}
       </tbody>
