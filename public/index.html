@@ -309,6 +309,39 @@
     #tab-leads .filter-bar{border:none;padding:0 0 12px}
     #leadsTableWrap{padding:0}
   }
+  /* ---------- Institute kinds, filter chips, onboarding progress, refreshed Overview ---------- */
+  .kind{display:inline-block; font-size:.68rem; font-weight:700; padding:2px 9px; border-radius:999px; letter-spacing:.2px; white-space:nowrap; border:0; font-family:inherit;}
+  .kind-school{background:#E8ECFF; color:#1F2A6B;} .kind-junior_college{background:#E3F6EC; color:#0E6B4A;} .kind-degree_college{background:#FFF0D9; color:#8A4B06;} .kind-none{background:#F0EEE8; color:#6a6f86;}
+  select.kind{padding:3px 8px; cursor:pointer;}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px;}
+  .chip{border:1px solid var(--border); background:#fff; border-radius:999px; padding:7px 14px; font-size:.82rem; font-weight:600; cursor:pointer; color:var(--ink-soft); font-family:inherit;}
+  .chip:hover{border-color:var(--navy); color:var(--navy);} .chip.on{background:var(--navy); color:#fff; border-color:var(--navy);}
+  .chip b{margin-left:6px; font-weight:800;} .chip .newdot{margin-left:8px; background:var(--bad); color:#fff; border-radius:999px; padding:1px 7px; font-size:.7rem;}
+  .ob-prog{height:6px; background:#ECE8DD; border-radius:99px; overflow:hidden; margin:7px 0 3px; max-width:230px;} .ob-prog i{display:block; height:100%; background:linear-gradient(90deg,var(--accent),#E3A33B); border-radius:99px;}
+  .ob-prog.full i{background:var(--good);}
+  .ov-hero{background:linear-gradient(135deg,#171F55 0%,#2A3680 62%,#43308a 100%); color:#fff; border-radius:20px; padding:24px 26px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:18px; box-shadow:var(--shadow);}
+  .ov-hero h2{font-family:'Fraunces',Georgia,serif; font-size:1.55rem; margin:0 0 4px; color:#fff;} .ov-hero p{margin:0; color:#C9CDEB; font-size:.9rem;}
+  .ov-hero .acts{display:flex; gap:10px; flex-wrap:wrap;} .ov-hero .btn{padding:10px 16px;}
+  .ov-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; margin-bottom:18px;}
+  .ov-kpi{background:#fff; border:1px solid var(--border); border-radius:16px; padding:16px 18px; box-shadow:var(--shadow); cursor:default; min-width:0;}
+  .ov-kpi.go{cursor:pointer;} .ov-kpi.go:hover{border-color:var(--navy);}
+  .ov-kpi .l{color:var(--ink-soft); font-size:.74rem; text-transform:uppercase; letter-spacing:.7px; font-weight:700; margin-bottom:8px;}
+  .ov-kpi .n{font-family:'Fraunces',Georgia,serif; font-size:2.1rem; line-height:1; color:var(--navy);} .ov-kpi .n.bad{color:var(--bad);} .ov-kpi .n.good{color:var(--good);}
+  .ov-kpi .sub{margin-top:9px; display:flex; gap:6px; flex-wrap:wrap; font-size:.78rem; color:var(--ink-soft);}
+  .ov-two{display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:16px; margin-bottom:18px;} @media (max-width:880px){ .ov-two{grid-template-columns:minmax(0,1fr);} }
+  .ov-att{list-style:none; margin:0; padding:0;} .ov-att li{display:flex; align-items:center; gap:12px; padding:11px 2px; border-bottom:1px solid #F0EBDD; font-size:.9rem;} .ov-att li:last-child{border-bottom:0;}
+  .ov-att .ic{flex:none; width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:#F3F0E6; font-size:1.05rem;} .ov-att li.hot .ic{background:#FDE6EC;} .ov-att li.warm .ic{background:#FFF1D6;}
+  .ov-att .tx{flex:1; min-width:0;} .ov-att .tx small{display:block; color:var(--ink-soft); font-size:.78rem;}
+  #ovKinds,#ovPipeline{padding:14px 18px 16px;} #ovAttention{padding:4px 18px 8px;}
+  .ov-clear{padding:18px 4px; color:var(--good); font-weight:600;}
+  .ov-pipe{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px;} @media (max-width:700px){ .ov-pipe{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  .ov-stage{background:#FAF7EF; border:1px solid #EEE8D8; border-radius:14px; padding:12px 12px 10px; cursor:pointer;} .ov-stage:hover{border-color:var(--navy);}
+  .ov-stage .n{font-family:'Fraunces',Georgia,serif; font-size:1.7rem; color:var(--navy); line-height:1;} .ov-stage .t{font-size:.76rem; color:var(--ink-soft); font-weight:600; margin-top:4px;}
+  .ov-stack{display:flex; height:6px; border-radius:99px; overflow:hidden; margin-top:9px; background:#ECE8DD;} .ov-stack i{display:block; height:100%;} .ov-stack .s{background:#4E5FD0;} .ov-stack .j{background:#27A06E;} .ov-stack .d{background:#E39A2B;}
+  .ov-kinds{width:100%; border-collapse:collapse; font-size:.88rem;} .ov-kinds td,.ov-kinds th{padding:9px 6px; border-bottom:1px solid #F0EBDD; text-align:right;} .ov-kinds th{font-size:.72rem; text-transform:uppercase; letter-spacing:.6px; color:var(--ink-soft);} .ov-kinds td:first-child,.ov-kinds th:first-child{text-align:left;}
+  .lc-card{background:#F5F5FB; border:1px dashed #9aa3d8; border-radius:12px; padding:12px 14px; margin:10px 0 12px;} .lc-card code{display:block; word-break:break-all; font-size:.72rem; max-height:70px; overflow:auto; user-select:all;}
+  .ob-kinds{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:14px;} @media (max-width:560px){ .ob-kinds{grid-template-columns:1fr;} }
+  .ob-kind{cursor:pointer; border:2px solid #E3E5EF; border-radius:12px; padding:10px 12px; background:#fff;} .ob-kind.on{border-color:var(--accent); background:#FFF6E3;} .ob-kind b{display:block;} .ob-kind small{color:var(--ink-soft);}
 </style>
 </head>
 <body>
@@ -373,7 +406,10 @@
 
     <!-- ===================== Overview ===================== -->
     <div class="tab-panel active" id="tab-overview">
-      <div class="cards" id="summaryCards"></div>
+      <div id="ovHero"></div>
+      <div class="ov-grid" id="summaryCards"></div>
+      <div class="ov-two"><div class="panel" style="margin:0;"><div class="panel-head"><h2>Needs your attention</h2></div><div id="ovAttention"></div></div><div class="panel" style="margin:0;"><div class="panel-head"><h2>By institute type</h2></div><div id="ovKinds"></div></div></div>
+      <div class="panel"><div class="panel-head"><h2>From lead to live</h2></div><div id="ovPipeline"></div></div>
       <div class="panel">
         <div class="panel-head"><h2>Recent Activity</h2></div>
         <div id="activityWrap"></div>
@@ -385,8 +421,9 @@
       <div class="panel">
         <div class="panel-head">
           <h2>Schools</h2>
-          <div style="display:flex; gap:8px;"><button class="btn btn-accent" id="btnOnboard">🚀 Onboard New School</button><button class="btn btn-light" id="btnAddSchool">+ Add School (quick)</button></div>
+          <div style="display:flex; gap:8px;"><button class="btn btn-accent" id="btnOnboard">🚀 Onboard New Institute</button><button class="btn btn-light" id="btnAddSchool">+ Add School (quick)</button></div>
         </div>
+        <div class="chips" id="schoolKindChips"></div>
         <div id="schoolsTableWrap"></div>
       </div>
     </div>
@@ -490,6 +527,7 @@
           <h2>Leads</h2>
         </div>
         <div style="font-size:0.82rem; color:var(--ink-soft); margin:-8px 0 16px;">Demo requests and enquiries submitted through the SVM EdTech marketing site.</div>
+        <div class="chips" id="leadKindChips"></div>
         <div class="filter-bar">
           <select id="fltLeadStatus">
             <option value="">All statuses</option>
@@ -566,6 +604,10 @@
         <div style="font-size:0.76rem; color:var(--ink-soft); margin-top:4px;">The id in that ERP or website's own Render dashboard URL — <span style="font-family:monospace;">dashboard.render.com/web/<b>srv-...</b></span>.</div>
       </div>
       <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+      <div class="field">
+        <label for="fKind">Type of institute</label>
+        <select id="fKind"><option value="">Automatic (the ERP tells us)</option><option value="school">School</option><option value="junior_college">Junior College</option><option value="degree_college">Degree College</option></select>
+      </div>
       <div class="field">
         <label for="fPlanType">Plan</label>
         <select id="fPlanType">
@@ -1141,6 +1183,7 @@ $('#btnLogout').addEventListener('click', async () => {
 
 /* ---------- Dashboard data ---------- */
 let schoolsCache = [];
+let summaryCache = null;
 let invoicesCache = [];
 let queriesCache = [];
 let expensesCache = [];
@@ -1161,6 +1204,8 @@ async function loadAll() {
   queriesCache = queries;
   expensesCache = expenses;
   leadsCache = leads;
+  summaryCache = summary;
+  billingSummaryCache = billingSummary;
   renderSummary(summary);
   renderSchoolsTable(schools);
   renderActivity(activity);
@@ -1174,7 +1219,7 @@ async function loadAll() {
   renderLeadsTable();
   updateSupportCountPill(summary.openQueries);
   updateLeadsCountPill(summary.newLeads);
-  try { [quotesCache, paymentsCache] = await Promise.all([api('/api/quotes'), api('/api/payments')]); renderQuotesTable(); renderReceiptsTable(); renderInvoicesTable(); fillRenewSelect(); renderSetupHint(); } catch (e) {}
+  try { [quotesCache, paymentsCache] = await Promise.all([api('/api/quotes'), api('/api/payments')]); renderQuotesTable(); renderReceiptsTable(); renderInvoicesTable(); fillRenewSelect(); renderSetupHint(); renderSchoolsTable(schoolsCache); renderOverview(summaryCache); } catch (e) {}
 }
 
 function populateSchoolSelects() {
@@ -1343,22 +1388,100 @@ $('#settingsForm').addEventListener('submit', async (e) => {
   }
 });
 
-function renderSummary(s) {
-  const cards = [
-    { label: 'Total Schools', value: s.total, cls: '' },
-    { label: 'Permanent', value: s.permanent, cls: 'accent-good' },
-    { label: 'Temporary / Trial', value: s.temporary, cls: '' },
-    { label: 'Online Now', value: s.online, cls: 'accent-good' },
-    { label: 'Errors (24h)', value: s.errors24h, cls: s.errors24h > 0 ? 'accent-bad' : '' },
-    { label: 'Open Queries', value: s.openQueries, cls: s.openQueries > 0 ? 'accent-bad' : '' },
-  ];
-  $('#summaryCards').innerHTML = cards.map(c => `
-    <div class="card ${c.cls}">
-      <div class="num">${c.value}</div>
-      <div class="label">${c.label}</div>
-    </div>
-  `).join('');
+/* ---------- Institute types ---------- */
+const KIND_LABEL = { school: 'School', junior_college: 'Junior College', degree_college: 'Degree College' };
+const KIND_KEYS = Object.keys(KIND_LABEL);
+const kindOf = o => (o && KIND_LABEL[o.kind]) ? o.kind : 'school';
+const kindBadge = k => `<span class="kind kind-${KIND_LABEL[k] ? k : 'none'}">${KIND_LABEL[k] || 'Not told'}</span>`;
+let schoolKindFilter = '', leadKindFilter = '', billingSummaryCache = null;
+function kindChipsHtml(items, current, includeNone) {
+  const total = items.length;
+  const one = (k, label, n, extra) => `<button type="button" class="chip ${current === k ? 'on' : ''}" data-k="${k}">${label}<b>${n}</b>${extra || ''}</button>`;
+  let h = one('', 'All', total);
+  KIND_KEYS.forEach(k => { const arr = items.filter(x => (x.__leadKind !== undefined ? x.__leadKind : kindOf(x)) === k); h += one(k, KIND_LABEL[k] + 's', arr.length, arr.filter(x => x.status === 'new').length ? `<span class="newdot">${arr.filter(x => x.status === 'new').length} new</span>` : ''); });
+  if (includeNone) { const arr = items.filter(x => !x.kind); if (arr.length) h += one('none', 'Not told', arr.length); }
+  return h;
 }
+function hasWebsitePlan(s) { return s.planType === 'complete_website' || s.planType === 'erp_all_modules_website'; }
+/* What still has to happen for a school to be fully onboarded. Worked out from data already on this page. */
+function onboardSteps(s) {
+  const bills = invoicesCache.some(i => i.schoolId === s.id && i.status !== 'cancelled') || (typeof quotesCache !== 'undefined' && quotesCache.some(q => q.schoolId === s.id && q.status !== 'cancelled'));
+  const paid = (typeof paymentsCache !== 'undefined') && paymentsCache.some(p => p.schoolId === s.id);
+  const steps = [
+    { k: 'created', label: 'School created', ok: true },
+    { k: 'plan', label: 'Plan chosen', ok: !!s.planType },
+    { k: 'bill', label: 'First bill or quote', ok: bills },
+    { k: 'erp', label: 'ERP connected (the school’s ERP has reported in)', ok: !!s.lastHeartbeatAt },
+    { k: 'addr', label: hasWebsitePlan(s) ? 'ERP and website addresses added' : 'ERP address added', ok: !!s.erpUrl && (!hasWebsitePlan(s) || !!s.websiteUrl) },
+    { k: 'paid', label: 'First payment received', ok: paid },
+  ];
+  return steps;
+}
+function onboardCell(s) {
+  const st = onboardSteps(s), done = st.filter(x => x.ok).length, next = st.find(x => !x.ok);
+  const full = done === st.length;
+  return `<div class="ob-prog ${full ? 'full' : ''}" title="${esc(st.map(x => (x.ok ? '✓ ' : '○ ') + x.label).join('\n'))}"><i style="width:${Math.round(done / st.length * 100)}%"></i></div>` +
+    `<div class="school-notes">${full ? '✓ Fully onboarded' : 'Onboarding ' + done + ' of ' + st.length + ' · next: ' + esc(next.label.replace(/ \(.*\)/, ''))}</div>`;
+}
+function daysFrom(dateStr) { if (!dateStr) return null; const d = new Date(String(dateStr).slice(0, 10) + 'T00:00:00'); return Math.round((d.getTime() - new Date(new Date().toDateString()).getTime()) / 86400000); }
+function goTab(t) { const b = document.querySelector('[data-tab="' + t + '"]'); if (b) b.click(); }
+
+function renderOverview(s) {
+  if (!s) return;
+  const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const who = (meCache && (meCache.name || meCache.username)) || '';
+  $('#ovHero').innerHTML = `<div class="ov-hero"><div><h2>${greet}${who ? ', ' + esc(String(who).split(' ')[0]) : ''}</h2><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · ${s.newLeads ? s.newLeads + ' new lead' + (s.newLeads > 1 ? 's' : '') + ' waiting' : 'no new leads right now'}</p></div>` +
+    `<div class="acts"><button class="btn btn-accent" id="ovOnboard">🚀 Onboard a new institute</button><button class="btn btn-ghost" id="ovLeads">Open leads</button><button class="btn btn-ghost" id="ovQuote">Quotes</button></div></div>`;
+  $('#ovOnboard').onclick = () => openOnboard(); $('#ovLeads').onclick = () => goTab('leads'); $('#ovQuote').onclick = () => goTab('quotes');
+
+  const sch = schoolsCache, leads = leadsCache, bs = billingSummaryCache || {};
+  const byKind = k => sch.filter(x => kindOf(x) === k);
+  const newByKind = k => leads.filter(l => l.status === 'new' && (l.kind || '') === k).length;
+  const live = sch.filter(x => onboardSteps(x).every(y => y.ok));
+  const kpi = (label, n, cls, sub, tab) => `<div class="ov-kpi ${tab ? 'go' : ''}" ${tab ? `data-go="${tab}"` : ''}><div class="l">${label}</div><div class="n ${cls || ''}">${n}</div><div class="sub">${sub || ''}</div></div>`;
+  const kinds = k => KIND_KEYS.map(x => `<span class="kind kind-${x}">${KIND_LABEL[x].replace(' College', '')} ${k(x)}</span>`).join('');
+  $('#summaryCards').innerHTML =
+    kpi('Institutes', s.total, '', kinds(x => byKind(x).length) + `<span>· ${s.permanent} permanent</span>`, 'schools') +
+    kpi('New leads', s.newLeads, s.newLeads ? 'bad' : '', kinds(newByKind), 'leads') +
+    kpi('To collect', fmtMoney(bs.outstandingTotal || 0), (bs.overdueCount || 0) ? 'bad' : '', (bs.overdueCount ? `<span style="color:var(--bad);font-weight:700;">${bs.overdueCount} overdue · ${fmtMoney(bs.overdueTotal)}</span>` : '<span>nothing overdue</span>') + `<span>· ${fmtMoney(bs.collectedThisMonth || 0)} collected this month</span>`, 'billing') +
+    kpi('Online now', s.online, s.online ? 'good' : '', `<span>${s.offline} not reporting</span>` + (s.errors24h ? `<span style="color:var(--bad);font-weight:700;">· ${s.errors24h} errors in 24h</span>` : ''), 'schools') +
+    kpi('Open support', s.openQueries, s.openQueries ? 'bad' : '', '<span>queries from schools</span>', 'support');
+  $$('#summaryCards [data-go]').forEach(el => el.addEventListener('click', () => goTab(el.dataset.go)));
+
+  // Needs attention
+  const items = [];
+  const oldNew = leads.filter(l => l.status === 'new' && Date.now() - new Date(l.createdAt).getTime() > 2 * 86400000).length;
+  if (s.newLeads) items.push({ cls: oldNew ? 'hot' : 'warm', ic: '📣', t: `${s.newLeads} new lead${s.newLeads > 1 ? 's' : ''} to call`, sub: KIND_KEYS.filter(k => newByKind(k)).map(k => KIND_LABEL[k] + ' ' + newByKind(k)).join(' · ') + (oldNew ? ` · ${oldNew} waiting 2+ days` : ''), tab: 'leads', btn: 'Open leads' });
+  if (bs.overdueCount) items.push({ cls: 'hot', ic: '💸', t: `${bs.overdueCount} overdue bill${bs.overdueCount > 1 ? 's' : ''}: ${fmtMoney(bs.overdueTotal)}`, sub: 'Remind the school or record the payment', tab: 'billing', btn: 'Billing' });
+  const renew = sch.filter(x => x.planValidUntil && daysFrom(x.planValidUntil) <= 30);
+  if (renew.length) items.push({ cls: renew.some(x => daysFrom(x.planValidUntil) < 0) ? 'hot' : 'warm', ic: '🔁', t: `${renew.length} plan${renew.length > 1 ? 's' : ''} to renew within 30 days`, sub: renew.slice(0, 3).map(x => esc(x.name) + (daysFrom(x.planValidUntil) < 0 ? ' (lapsed)' : ' in ' + daysFrom(x.planValidUntil) + 'd')).join(' · '), tab: 'schools', btn: 'Schools' });
+  const stuck = sch.filter(x => !onboardSteps(x).every(y => y.ok));
+  if (stuck.length) items.push({ cls: 'warm', ic: '🚧', t: `${stuck.length} institute${stuck.length > 1 ? 's' : ''} still being onboarded`, sub: stuck.slice(0, 3).map(x => esc(x.name) + ': ' + esc((onboardSteps(x).find(y => !y.ok) || {}).label || '').replace(/ \(.*\)/, '')).join(' · '), tab: 'schools', btn: 'Schools' });
+  const off = sch.filter(x => x.health === 'offline');
+  if (off.length) items.push({ cls: 'hot', ic: '🔌', t: `${off.length} school${off.length > 1 ? 's' : ''} not reporting`, sub: off.slice(0, 3).map(x => esc(x.name)).join(' · '), tab: 'schools', btn: 'Schools' });
+  const openQ = (typeof quotesCache !== 'undefined' ? quotesCache : []).filter(q => q.effectiveStatus === 'sent' || q.effectiveStatus === 'draft').length;
+  if (openQ) items.push({ cls: '', ic: '🧾', t: `${openQ} quote${openQ > 1 ? 's' : ''} waiting for a reply`, sub: 'Follow up, or convert to a bill once accepted', tab: 'quotes', btn: 'Quotes' });
+  if (s.openQueries) items.push({ cls: 'warm', ic: '🛟', t: `${s.openQueries} open support quer${s.openQueries > 1 ? 'ies' : 'y'}`, sub: 'From schools using the ERP', tab: 'support', btn: 'Support' });
+  $('#ovAttention').innerHTML = items.length ? '<ul class="ov-att">' + items.map(i => `<li class="${i.cls}"><span class="ic">${i.ic}</span><div class="tx">${i.t}<small>${i.sub}</small></div><button class="btn btn-light btn-sm" data-go="${i.tab}">${i.btn}</button></li>`).join('') + '</ul>' : '<div class="ov-clear">✓ All clear. Nothing needs you right now.</div>';
+  $$('#ovAttention [data-go]').forEach(el => el.addEventListener('click', () => goTab(el.dataset.go)));
+
+  // By institute type
+  $('#ovKinds').innerHTML = `<table class="ov-kinds"><thead><tr><th>Type</th><th>Institutes</th><th>Online</th><th>New leads</th><th>All leads</th></tr></thead><tbody>` +
+    KIND_KEYS.map(k => `<tr><td>${kindBadge(k)}</td><td>${byKind(k).length}</td><td>${byKind(k).filter(x => x.health === 'online').length}</td><td>${newByKind(k)}</td><td>${leads.filter(l => (l.kind || '') === k).length}</td></tr>`).join('') +
+    `<tr><td>${kindBadge('')}</td><td>–</td><td>–</td><td>${leads.filter(l => l.status === 'new' && !l.kind).length}</td><td>${leads.filter(l => !l.kind).length}</td></tr></tbody></table>` +
+    `<div class="modal-sub" style="margin-top:10px;">Demo visitors are sorted by the demo they tried. Website enquiries by what they chose on the form.</div>`;
+
+  // Pipeline
+  const stack = arr => { const t = arr.length || 1, n = k => arr.filter(x => (x.kind || 'school') === k).length; return `<div class="ov-stack"><i class="s" style="width:${n('school') / t * 100}%"></i><i class="j" style="width:${n('junior_college') / t * 100}%"></i><i class="d" style="width:${n('degree_college') / t * 100}%"></i></div>`; };
+  const leadsNew = leads.filter(l => l.status === 'new'), leadsTalk = leads.filter(l => l.status === 'contacted');
+  const onboarding = sch.filter(x => !onboardSteps(x).every(y => y.ok));
+  const stage = (n, t, tab, arr) => `<div class="ov-stage" data-go="${tab}"><div class="n">${n}</div><div class="t">${t}</div>${arr ? stack(arr) : ''}</div>`;
+  $('#ovPipeline').innerHTML = `<div class="ov-pipe">` + stage(leadsNew.length, 'New leads', 'leads', leadsNew.map(l => ({ kind: l.kind }))) + stage(leadsTalk.length, 'In talks', 'leads', leadsTalk.map(l => ({ kind: l.kind }))) + stage(openQ, 'Quotes out', 'quotes') + stage(onboarding.length, 'Being onboarded', 'schools', onboarding) + stage(live.length, 'Live and paying', 'schools', live) + `</div>` +
+    `<div class="modal-sub" style="margin-top:10px;"><span class="kind kind-school">School</span> <span class="kind kind-junior_college">Junior</span> <span class="kind kind-degree_college">Degree</span> &nbsp;the coloured bar under each number shows the mix.</div>`;
+  $$('#ovPipeline [data-go]').forEach(el => el.addEventListener('click', () => goTab(el.dataset.go)));
+}
+
+function renderSummary(s) { renderOverview(s); }
 
 function renderBillingCards(s) {
   const cards = [
@@ -1471,8 +1594,14 @@ function groupSchoolsByBranch(schools) {
   return ordered;
 }
 
-function renderSchoolsTable(schools) {
+function renderSchoolsTable(allSchools) {
   const wrap = $('#schoolsTableWrap');
+  const chipWrap = $('#schoolKindChips');
+  if (chipWrap) {
+    chipWrap.innerHTML = kindChipsHtml(allSchools, schoolKindFilter, false).replace(/<span class="newdot">[^<]*<\/span>/g, '');
+    chipWrap.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { schoolKindFilter = c.dataset.k; renderSchoolsTable(schoolsCache); }));
+  }
+  const schools = schoolKindFilter ? allSchools.filter(x => kindOf(x) === schoolKindFilter) : allSchools;
   if (!schools.length) {
     wrap.innerHTML = '<div class="empty-state">No schools onboarded yet. Click "+ Add School" to add your first one.</div>';
     return;
@@ -1495,11 +1624,12 @@ function renderSchoolsTable(schools) {
         ${rows.map(({ school: s, isSub }) => `
           <tr>
             <td>
-              <div class="school-name" style="${isSub ? 'padding-left:20px;' : ''}">${isSub ? '↳ ' : ''}${esc(s.name)}${s.accessSuspended ? ' <span class="badge" style="background:#fde8ee; color:#a80d5d;">Access Suspended</span>' : ''}</div>
+              <div class="school-name" style="${isSub ? 'padding-left:20px;' : ''}">${isSub ? '↳ ' : ''}${esc(s.name)} ${kindBadge(kindOf(s))}${s.accessSuspended ? ' <span class="badge" style="background:#fde8ee; color:#a80d5d;">Access Suspended</span>' : ''}</div>
               ${isSub ? `<div class="school-notes" style="padding-left:20px;">Branch of ${esc(schoolName(s.parentSchoolId))}</div>` : ''}
               ${s.planType ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">${esc(PLAN_TYPE_LABELS[s.planType] || s.planType)}${s.planType === 'erp_selected_modules' && s.planModules && s.planModules.length ? ' · ' + s.planModules.map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') : ''}</div>` : ''}
               ${s.planValidUntil ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">Plan valid until ${dfmt(s.planValidUntil)}${s.planValidUntil < new Date().toISOString().slice(0, 10) ? ' <b style="color:var(--bad);">(lapsed)</b>' : ''}</div>` : ''}
               ${s.notes ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">${esc(s.notes)}</div>` : ''}
+              <div style="${isSub ? 'padding-left:20px;' : ''}">${onboardCell(s)}</div>
             </td>
             <td><span class="badge badge-${s.status}">${s.status === 'permanent' ? 'Permanent' : 'Temporary'}</span></td>
             <td>
@@ -1960,6 +2090,7 @@ function openAddModal() {
   $('#schoolForm').reset();
   populateParentSchoolSelect(null);
   $('#fParentSchool').value = '';
+  $('#fKind').value = '';
   $('#fPlanType').value = ''; $('#fPlanStudents').value = ''; $('#fStudentsAuto').checked = true; $('#reportedStudentsNote').textContent = '';
   setPlanModules([]);
   updatePlanModulesUI();
@@ -1980,6 +2111,7 @@ function openEditModal(id) {
   $('#fSchoolName').value = s.name || '';
   populateParentSchoolSelect(id);
   $('#fParentSchool').value = s.parentSchoolId || '';
+  $('#fKind').value = s.kindLocked ? (s.kind || '') : '';
   $('#fPlanType').value = s.planType || ''; $('#fPlanStudents').value = s.planStudents || '';
   $('#fStudentsAuto').checked = s.studentsAuto !== false;
   $('#reportedStudentsNote').textContent = s.reportedStudents != null ? "The school's ERP reports " + s.reportedStudents + ' active students' + (s.reportedStudentsAt ? ' (updated ' + new Date(s.reportedStudentsAt).toLocaleString('en-IN') + ')' : '') + '. The typed number above is used only when automatic is off, or until the ERP has reported.' : "The ERP has not reported a student count yet (it does so every few minutes once it has the latest ERP update). The typed number above is used until then.";
@@ -2094,6 +2226,7 @@ $('#schoolForm').addEventListener('submit', async (e) => {
   const payload = {
     name: $('#fSchoolName').value,
     parentSchoolId: $('#fParentSchool').value || null,
+    kind: $('#fKind').value || (editingSchoolId ? 'auto' : undefined),
     planType: $('#fPlanType').value || null,
     planStudents: TIER_KEYS.includes($('#fPlanType').value) ? ($('#fPlanStudents').value || null) : null,
     studentsAuto: $('#fStudentsAuto').checked,
@@ -2368,11 +2501,16 @@ $('#fltQueryType').addEventListener('change', renderQueriesTable);
 /* ---------- Leads: table + filter + status changes ---------- */
 function filteredLeads() {
   const status = $('#fltLeadStatus').value;
-  return leadsCache.filter(l => !status || l.status === status);
+  return leadsCache.filter(l => (!status || l.status === status) && (!leadKindFilter || (leadKindFilter === 'none' ? !l.kind : l.kind === leadKindFilter)));
 }
 
 function renderLeadsTable() {
   const wrap = $('#leadsTableWrap');
+  const lc = $('#leadKindChips');
+  if (lc) {
+    lc.innerHTML = kindChipsHtml(leadsCache.map(l => Object.assign({}, l, { __leadKind: l.kind || '' })), leadKindFilter, true);
+    lc.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { leadKindFilter = c.dataset.k; renderLeadsTable(); }));
+  }
   const rows = filteredLeads();
   if (!rows.length) {
     wrap.innerHTML = '<div class="empty-state">No leads match these filters.</div>';
@@ -2381,11 +2519,12 @@ function renderLeadsTable() {
   const waNum = p => { const d = String(p).replace(/\D/g,''); return (d.length===10?'91':'') + d; };
   wrap.innerHTML = `
     <table class="leads-table">
-      <thead><tr><th>School</th><th>Contact</th><th>Reach</th><th>Message</th><th>Received</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Institute</th><th>Type</th><th>Contact</th><th>Reach</th><th>Message</th><th>Received</th><th>Status</th><th></th></tr></thead>
       <tbody>
         ${rows.map(l => `
           <tr class="${l.status === 'new' ? 'lead-new' : ''}">
             <td class="school-name">${l.schoolName ? esc(l.schoolName) : '<span style="color:var(--ink-soft);">—</span>'}${l.source === 'demo' ? ' <span style="background:#fff4de;color:#a85f0b;border-radius:6px;padding:1px 6px;font-size:.7rem;font-weight:700;">DEMO</span>' : ''}${l.status === 'new' ? ' <span style="background:#A85F0B;color:#fff;border-radius:6px;padding:1px 6px;font-size:.7rem;font-weight:700;">NEW</span>' : ''}</td>
+            <td data-label="Type"><select class="kind kind-${KIND_LABEL[l.kind] ? l.kind : 'none'} lead-kind-select" data-id="${l.id}" title="Change the type"><option value="" ${l.kind ? '' : 'selected'}>Not told</option>${KIND_KEYS.map(k => `<option value="${k}" ${l.kind === k ? 'selected' : ''}>${KIND_LABEL[k]}</option>`).join('')}</select></td>
             <td class="lead-contact" data-label="Contact">${esc(l.contactName)}</td>
             <td class="lead-reach" data-label="Reach">
               ${l.phone ? `<div><a class="lead-btn" href="tel:${esc(l.phone)}">📞 ${esc(l.phone)}</a><a class="lead-btn wa" href="https://wa.me/${esc(waNum(l.phone))}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
@@ -2406,6 +2545,14 @@ function renderLeadsTable() {
       </tbody>
     </table>
   `;
+  wrap.querySelectorAll('.lead-kind-select').forEach(sel => sel.addEventListener('change', async () => {
+    try {
+      const updated = await api('/api/leads/' + sel.dataset.id, { method: 'PUT', body: { kind: sel.value } });
+      const idx = leadsCache.findIndex(l => l.id === updated.id);
+      if (idx > -1) leadsCache[idx] = updated;
+      renderLeadsTable(); renderOverview(summaryCache);
+    } catch (e) { showToast(e.message || 'Could not change the type.'); }
+  }));
   wrap.querySelectorAll('.lead-status-select').forEach(sel => {
     sel.addEventListener('change', async () => {
       try {
@@ -3287,6 +3434,13 @@ const OB_PLANS = [
   ['erp_selected_modules', '🧩', 'ERP with chosen modules', 'Only the modules the school pays for. The rest stay hidden.'],
 ];
 let OB = null;
+const OB_KIND_INFO = { school: ['🏫', 'School', 'Classes 1 to 10'], junior_college: ['🎓', 'Junior College', 'Intermediate / +2'], degree_college: ['🏛️', 'Degree College', 'UG and PG courses'] };
+const obPlansFor = k => OB_PLANS.filter(p => k === 'school' ? p[0] !== 'college' : ['college', 'erp_all_modules', 'erp_selected_modules'].includes(p[0]));
+function obLaunchCode() {
+  const s = OB.result.school;
+  const o = { v: 1, id: s.id, key: s.apiKey, url: location.origin, name: s.name, kind: OB.kind, plan: obPlanCode(), erp: OB.erpUrl || '', web: OB.webUrl || '' };
+  return 'SVM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+}
 makeModal('obModalOv', `
   <h3 id="ob_title">Onboard a new school</h3>
   <div class="modal-sub" id="ob_sub"></div>
@@ -3310,16 +3464,19 @@ function obDraw() {
   $('#ob_next').textContent = OB.step === 2 ? 'Create the school' : OB.step === 3 ? 'Done' : 'Next';
   $('#ob_close').style.display = OB.step === 3 ? 'none' : 'inline-block';
   if (OB.step === 0) {
-    b.innerHTML = '<p class="modal-sub">What did the school choose? Everything after this fills itself in from your answer.</p>' +
-      OB_PLANS.map(p => `<div data-obp="${p[0]}" style="cursor:pointer; border:2px solid ${OB.planType === p[0] ? '#A85F0B' : '#E3E5EF'}; background:${OB.planType === p[0] ? '#FFF6E3' : '#fff'}; border-radius:12px; padding:12px 14px; margin-bottom:10px;"><b>${p[1]} ${p[2]}</b><div class="modal-sub" style="margin:2px 0 0;">${p[3]}</div></div>`).join('') +
+    b.innerHTML = '<p class="modal-sub">First, what kind of institute is it?</p><div class="ob-kinds">' +
+      KIND_KEYS.map(k => `<div class="ob-kind ${OB.kind === k ? 'on' : ''}" data-obk="${k}"><b>${OB_KIND_INFO[k][0]} ${OB_KIND_INFO[k][1]}</b><small>${OB_KIND_INFO[k][2]}</small></div>`).join('') + '</div>' +
+      '<p class="modal-sub">What did they choose? Everything after this fills itself in from your answer.</p>' +
+      obPlansFor(OB.kind).map(p => `<div data-obp="${p[0]}" style="cursor:pointer; border:2px solid ${OB.planType === p[0] ? '#A85F0B' : '#E3E5EF'}; background:${OB.planType === p[0] ? '#FFF6E3' : '#fff'}; border-radius:12px; padding:12px 14px; margin-bottom:10px;"><b>${p[1]} ${p[2]}</b><div class="modal-sub" style="margin:2px 0 0;">${p[3]}</div></div>`).join('') +
       (TIER_KEYS.includes(OB.planType) ? '<div class="field"><label>How many students does the school have? (the fees are worked out from this)</label><input type="number" id="ob_students" min="1" value="' + esc(OB.students || '') + '"><div class="modal-sub" style="margin:4px 0 0;">Modules switch on by themselves for this plan: ' + TIER_MODULES[OB.planType].map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') + '.</div></div>' : '') +
       (OB.planType === 'erp_selected_modules' ? '<div class="field"><label>Tick the modules they bought (Students, fees basics, reports and users are always included)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:0.85rem;">' +
         PRICE_MODS.map(m => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" data-obm="${m}" ${OB.modules.includes(m) ? 'checked' : ''} style="width:auto;"> ${esc(PLAN_MODULE_LABELS[m] || m)}</label>`).join('') + '</div></div>' : '');
+    b.querySelectorAll('[data-obk]').forEach(el => el.addEventListener('click', () => { obCollect(); OB.kind = el.dataset.obk; if (!obPlansFor(OB.kind).some(p => p[0] === OB.planType)) OB.planType = OB.kind === 'school' ? 'complete_website' : 'college'; obDraw(); }));
     b.querySelectorAll('[data-obp]').forEach(el => el.addEventListener('click', () => { OB.planType = el.dataset.obp; if (OB.planType === 'erp_selected_modules' && !OB.modules.length) OB.modules = ['fees']; obDraw(); }));
     b.querySelectorAll('[data-obm]').forEach(el => el.addEventListener('change', () => { OB.modules = Array.from(b.querySelectorAll('[data-obm]:checked')).map(x => x.dataset.obm); }));
   } else if (OB.step === 1) {
     const hasWeb = OB.planType === 'erp_all_modules_website' || OB.planType === 'complete_website';
-    b.innerHTML = `<div class="field"><label>School name *</label><input type="text" id="ob_name" value="${esc(OB.name)}" placeholder="Sunrise Public School"></div>
+    b.innerHTML = `<div class="field"><label>${esc(KIND_LABEL[OB.kind])} name *</label><input type="text" id="ob_name" value="${esc(OB.name)}" placeholder="Sunrise Public School"></div>
       <div class="grid-2"><div class="field"><label>Contact person</label><input type="text" id="ob_cname" value="${esc(OB.cname)}"></div><div class="field"><label>Phone</label><input type="text" id="ob_phone" value="${esc(OB.phone)}"></div></div>
       <div class="grid-2"><div class="field"><label>Email</label><input type="text" id="ob_email" value="${esc(OB.email)}"></div><div class="field"><label>School GSTIN (if any)</label><input type="text" id="ob_gstin" value="${esc(OB.gstin)}"></div></div>
       <div class="field"><label>Address (printed on its bills)</label><textarea id="ob_addr" style="min-height:50px;">${esc(OB.addr)}</textarea></div>
@@ -3344,21 +3501,23 @@ function obDraw() {
     const lines = ['VENDOR_DASHBOARD_URL=' + location.origin, 'VENDOR_SCHOOL_ID=' + s.id, 'VENDOR_API_KEY=' + s.apiKey, 'SCHOOL_PLAN=' + obPlanCode()].join('\n');
     OB.lines = lines;
     b.innerHTML = `<div style="background:#E8F7F0; border-radius:10px; padding:12px 14px; margin-bottom:12px;"><b>✅ ${esc(s.name)} is created.</b>${r.invoice ? `<br>First bill <b>${esc(r.invoice.invoiceNumber)}</b> (${money2(r.invoice.totalAmount)}) is ready under Billing.` : ''}${r.quote ? `<br>Quotation <b>${esc(r.quote.quoteNumber)}</b> (${money2(r.quote.totalAmount)}) is ready under Quotes.` : ''}</div>
+      <div class="lc-card"><b>🚀 Launch Code</b> <span class="modal-sub" style="margin:0;">Paste this into the Launch Wizard. It fills in the plan, type and connection for you.</span><code id="ob_lc">${esc(obLaunchCode())}</code><button type="button" class="btn btn-accent btn-sm" id="ob_lccopy" style="margin-top:8px;">📋 Copy Launch Code</button></div>
       <h4 style="margin:6px 0;">Lines for the school's GoDaddy secrets</h4>
       <div class="modal-sub">Paste these into the new school's <b>Settings → Secrets</b> (both Preview and Publish). They connect the school to this dashboard and set exactly what it bought.</div>
       <pre style="background:#F5F5FB; border-radius:8px; padding:10px 12px; font-size:0.78rem; overflow:auto; user-select:all;" id="ob_lines">${esc(lines)}</pre>
       <button type="button" class="btn btn-accent btn-sm" id="ob_copy">📋 Copy these lines</button>
       <h4 style="margin:14px 0 6px;">What to do next</h4>
       <ol style="font-size:0.85rem; padding-left:20px; line-height:1.7;">
-        <li>Open the <b>Launch Wizard</b> on your computer (Start-Launch-Wizard.bat). It already knows how to set up the website and the ERP. Choose the same package: <b>${esc(OB_PLANS.find(p => p[0] === OB.planType)[2])}</b>.</li>
+        <li>Open the <b>Launch Wizard</b> on your computer (Start-Launch-Wizard.bat) and press <b>Paste Launch Code</b>. Package: <b>${esc(OB_PLANS.find(p => p[0] === OB.planType)[2])}</b>.</li>
         <li>Paste the lines above into the school's secrets and restart.</li>
         <li>When the school pays, open <b>Billing</b> → <b>Record payment</b> and give them the numbered receipt.</li>
         <li>Each year, press <b>Generate renewal</b> on the school's row.</li></ol>`;
+    const lcb = $('#ob_lccopy'); if (lcb) lcb.addEventListener('click', async () => { try { await navigator.clipboard.writeText(obLaunchCode()); showToast('Launch Code copied.'); } catch (e) { const r2 = document.createRange(); r2.selectNodeContents($('#ob_lc')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r2); showToast('Press Ctrl+C to copy the selected code.'); } });
     const cp = $('#ob_copy'); if (cp) cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(lines); showToast('Copied.'); } catch (e) { const pre = $('#ob_lines'); const r2 = document.createRange(); r2.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r2); showToast('Press Ctrl+C to copy the selected lines.'); } });
   }
 }
 function openOnboard() {
-  OB = { step: 0, students: '', planType: 'complete_website', modules: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, result: null };
+  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, result: null };
   obDraw(); openM('obModalOv');
 }
 $('#btnOnboard').addEventListener('click', openOnboard);
@@ -3386,7 +3545,7 @@ $('#ob_next').addEventListener('click', async () => {
     } else if (OB.step === 2) {
       const yearly = Number(OB.yearly) || 0;
       const school = await api('/api/schools', { method: 'POST', body: {
-        name: OB.name, status: 'temporary', erpUrl: OB.erpUrl || null, websiteUrl: OB.webUrl || null, contactName: OB.cname, contactPhone: OB.phone, contactEmail: OB.email,
+        name: OB.name, kind: OB.kind, status: 'temporary', erpUrl: OB.erpUrl || null, websiteUrl: OB.webUrl || null, contactName: OB.cname, contactPhone: OB.phone, contactEmail: OB.email,
         planType: OB.planType, planStudents: TIER_KEYS.includes(OB.planType) ? OB.students : undefined, planModules: OB.planType === 'erp_selected_modules' ? OB.modules : [],
         billingPlan: OB_PLANS.find(p => p[0] === OB.planType)[2], billingAmount: yearly || null, billingCycle: 'annual',
       } });

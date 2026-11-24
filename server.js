@@ -234,6 +234,10 @@ async function ensureSchema() {
   // — for the two "all modules" plan types it's implied/informational
   // (every key), for 'erp_selected_modules' it's the actual pick.
   await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_type TEXT`;
+  // What kind of institute this is: school, junior_college or degree_college. The ERP reports it with its heartbeat; typing it in
+  // (Edit, or Onboard a new school) locks it so a heartbeat never overwrites what you chose.
+  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'school'`;
+  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS kind_locked BOOLEAN NOT NULL DEFAULT false`;
   await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_students INTEGER`;
   // Active students as last reported by the school's own ERP (every heartbeat). students_auto = bill from that count.
   await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS reported_students INTEGER`;
@@ -337,6 +341,7 @@ async function ensureSchema() {
     )
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_vendor_leads_status ON vendor_leads (status, created_at DESC)`;
+  await sql`ALTER TABLE vendor_leads ADD COLUMN IF NOT EXISTS kind TEXT`;   // school / junior_college / degree_college
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_support_logins (
       id TEXT PRIMARY KEY,
@@ -511,6 +516,8 @@ async function ensureSchema() {
 // a starting point (see PUT/POST /api/schools below have no server-side
 // auto-fill — that happens client-side so the vendor sees it before saving
 // and can still hand-edit it for a custom deal).
+const INSTITUTE_KINDS = ['school', 'junior_college', 'degree_college'];
+const cleanKind = v => (INSTITUTE_KINDS.includes(String(v || '')) ? String(v) : null);
 const PLAN_TYPES = BL.PLAN_TYPES; // 3 legacy types + the 5 per-student plans (starter, basic, core, complete, complete_website)
 const PLAN_MODULE_KEYS = ['fees', 'attendance', 'exams', 'accounting', 'staff_basic', 'staff_payroll', 'inventory', 'hostel', 'transport', 'library', 'timetable_homework', 'communications', 'transport_library'];
 await ensureSchema();
@@ -856,6 +863,8 @@ function shapeSchool(row, errorCount24h) {
     contactPhone: row.contact_phone,
     renderServiceId: row.render_service_id,
     parentSchoolId: row.parent_school_id,
+    kind: row.kind || 'school',
+    kindLocked: !!row.kind_locked,
     planType: row.plan_type,
     planStudents: row.plan_students != null ? Number(row.plan_students) : null,
     reportedStudents: row.reported_students != null ? Number(row.reported_students) : null,
@@ -940,7 +949,7 @@ app.post('/api/schools', async (req, res) => {
     const {
       name, erpUrl, websiteUrl, status, notes, onboardedDate,
       billingPlan, billingAmount, billingCycle, contactName, contactEmail, contactPhone,
-      renderServiceId, parentSchoolId, planType, planModules, planStudents, showOnWebsite, websitePlace,
+      renderServiceId, parentSchoolId, planType, planModules, planStudents, showOnWebsite, websitePlace, kind,
     } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'School name is required.' });
     const parentErr = await validateParentSchoolId(parentSchoolId || null, null);
@@ -954,14 +963,14 @@ app.post('/api/schools', async (req, res) => {
       INSERT INTO schools (
         id, name, erp_url, website_url, status, notes, api_key, onboarded_date,
         billing_plan, billing_amount, billing_cycle, contact_name, contact_email, contact_phone,
-        render_service_id, parent_school_id, plan_type, plan_modules, plan_students, show_on_website, website_place
+        render_service_id, parent_school_id, plan_type, plan_modules, plan_students, show_on_website, website_place, kind, kind_locked
       )
       VALUES (
         ${id}, ${String(name).trim()}, ${erpUrl || null}, ${websiteUrl || null}, ${status || 'temporary'}, ${notes || null}, ${apiKey}, ${onboardedDate || null},
         ${billingPlan || null}, ${billingAmount != null && billingAmount !== '' ? Number(billingAmount) : null}, ${billingCycle || null},
         ${contactName || null}, ${contactEmail || null}, ${contactPhone || null}, ${renderServiceId ? String(renderServiceId).trim() : null},
         ${parentSchoolId || null}, ${normalizedPlan.planType}, ${JSON.stringify(normalizedPlan.planModules)}, ${cleanStudents(planStudents)},
-        ${showOnWebsite === true}, ${websitePlace ? String(websitePlace).trim().slice(0, 80) : null}
+        ${showOnWebsite === true}, ${websitePlace ? String(websitePlace).trim().slice(0, 80) : null}, ${cleanKind(kind) || 'school'}, ${!!cleanKind(kind)}
       )
     `;
     const rows = await sql`SELECT * FROM schools WHERE id = ${id}`;
@@ -981,7 +990,7 @@ app.put('/api/schools/:id', async (req, res) => {
     const {
       name, erpUrl, websiteUrl, status, notes, onboardedDate,
       billingPlan, billingAmount, billingCycle, contactName, contactEmail, contactPhone,
-      renderServiceId, parentSchoolId, planType, planModules, planStudents, studentsAuto, showOnWebsite, websitePlace,
+      renderServiceId, parentSchoolId, planType, planModules, planStudents, studentsAuto, showOnWebsite, websitePlace, kind,
     } = req.body || {};
     // parentSchoolId: undefined means "not sent, leave as-is"; '' or null
     // means "clear it"; anything else is a candidate parent id to validate.
@@ -1024,7 +1033,9 @@ app.put('/api/schools/:id', async (req, res) => {
         plan_students = ${planStudents !== undefined ? cleanStudents(planStudents) : cur.plan_students},
         students_auto = ${studentsAuto !== undefined ? studentsAuto !== false : cur.students_auto !== false},
         show_on_website = ${showOnWebsite !== undefined ? showOnWebsite === true : !!cur.show_on_website},
-        website_place = ${websitePlace !== undefined ? (String(websitePlace || '').trim().slice(0, 80) || null) : cur.website_place}
+        website_place = ${websitePlace !== undefined ? (String(websitePlace || '').trim().slice(0, 80) || null) : cur.website_place},
+        kind = ${cleanKind(kind) || cur.kind || 'school'},
+        kind_locked = ${cleanKind(kind) ? true : (kind === 'auto' ? false : !!cur.kind_locked)}
       WHERE id = ${id}
     `;
     const rows = await sql`SELECT * FROM schools WHERE id = ${id}`;
@@ -2103,6 +2114,7 @@ function shapeLead(row) {
     message: row.message,
     status: row.status,
     source: row.source,
+    kind: row.kind || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -2138,7 +2150,7 @@ app.get('/api/public/schools', async (req, res) => {
 
 app.post('/api/public/leads', async (req, res) => {
   try {
-    const { schoolName, contactName, email, phone, message, website } = req.body || {};
+    const { schoolName, contactName, email, phone, message, website, kind } = req.body || {};
     // Hidden "website" field: people never see it, bots fill it. Pretend success and store nothing.
     if (website) return res.status(201).json({ ok: true });
     const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -2155,14 +2167,14 @@ app.post('/api/public/leads', async (req, res) => {
     }
     const id = 'lead_' + crypto.randomBytes(8).toString('hex');
     await sql`
-      INSERT INTO vendor_leads (id, school_name, contact_name, email, phone, message, source)
+      INSERT INTO vendor_leads (id, school_name, contact_name, email, phone, message, source, kind)
       VALUES (
         ${id}, ${schoolName ? String(schoolName).trim().slice(0, 200) : null},
         ${String(contactName).trim().slice(0, 200)},
         ${email ? String(email).trim().slice(0, 200) : null},
         ${phone ? String(phone).trim().slice(0, 40) : null},
         ${message ? String(message).trim().slice(0, 4000) : null},
-        'website'
+        'website', ${cleanKind(kind)}
       )
     `;
     return res.status(201).json({ ok: true });
@@ -2190,10 +2202,11 @@ app.put('/api/leads/:id', async (req, res) => {
     const { id } = req.params;
     const existing = await sql`SELECT * FROM vendor_leads WHERE id = ${id}`;
     if (!existing.length) return res.status(404).json({ error: 'Lead not found.' });
-    const { status } = req.body || {};
+    const { status, kind } = req.body || {};
     const validStatuses = ['new', 'contacted', 'closed'];
     const finalStatus = validStatuses.includes(status) ? status : existing[0].status;
-    await sql`UPDATE vendor_leads SET status = ${finalStatus}, updated_at = now() WHERE id = ${id}`;
+    const finalKind = kind !== undefined ? cleanKind(kind) : existing[0].kind;   // retag a lead: school / junior college / degree college
+    await sql`UPDATE vendor_leads SET status = ${finalStatus}, kind = ${finalKind}, updated_at = now() WHERE id = ${id}`;
     const rows = await sql`SELECT * FROM vendor_leads WHERE id = ${id}`;
     return res.status(200).json(shapeLead(rows[0]));
   } catch (err) {
@@ -2597,6 +2610,9 @@ app.post('/api/ingest/heartbeat', async (req, res) => {
       UPDATE schools SET last_heartbeat_at = now(), last_heartbeat_meta = ${meta ? JSON.stringify(meta) : null}
       WHERE id = ${school.id}
     `;
+    // The ERP also says what kind of institute it is. A kind you chose yourself (kind_locked) is never overwritten.
+    const reportedKind = cleanKind(meta && meta.kind);
+    if (reportedKind && !school.kind_locked && reportedKind !== school.kind) await sql`UPDATE schools SET kind = ${reportedKind} WHERE id = ${school.id}`;
     // The school's ERP reports how many students are active right now; billing reads it from here.
     const reported = meta && meta.activeStudents != null ? parseInt(meta.activeStudents, 10) : NaN;
     if (!isNaN(reported) && reported >= 0 && reported <= 100000) {
@@ -2634,13 +2650,15 @@ app.post('/api/ingest/demo-lead', async (req, res) => {
     const phone = String(b.phone || '').replace(/[^0-9+]/g, '').slice(0, 20), message = String(b.message || '').trim().slice(0, 1000);
     if (!name || !phone) return res.status(400).json({ error: 'Name and phone are required.' });
     const tail = phone.slice(-10);
+    // Which demo the visitor tried tells us what they are: the school demo, the junior college demo or the degree college demo.
+    const leadKind = cleanKind(b.kind) || cleanKind(school.kind) || 'school';
     const found = await sql`SELECT id FROM vendor_leads WHERE source = 'demo' AND RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = ${tail} LIMIT 1`;
     if (found.length) {
-      await sql`UPDATE vendor_leads SET message = ${message}, updated_at = now() WHERE id = ${found[0].id}`;
+      await sql`UPDATE vendor_leads SET message = ${message}, kind = ${leadKind}, updated_at = now() WHERE id = ${found[0].id}`;
       return res.status(200).json({ ok: true, repeat: true });
     }
     const id = 'lead_' + crypto.randomBytes(8).toString('hex');
-    await sql`INSERT INTO vendor_leads (id, school_name, contact_name, phone, message, source) VALUES (${id}, ${sch || null}, ${name}, ${phone}, ${message || null}, 'demo')`;
+    await sql`INSERT INTO vendor_leads (id, school_name, contact_name, phone, message, source, kind) VALUES (${id}, ${sch || null}, ${name}, ${phone}, ${message || null}, 'demo', ${leadKind})`;
     return res.status(201).json({ ok: true });
   } catch (err) {
     console.error('demo lead ingest error:', err);
