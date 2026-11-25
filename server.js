@@ -612,6 +612,19 @@ function isPublicApiRoute(req) {
   return PUBLIC_API_ROUTES.some(r => r.path === req.path && r.methods.includes(req.method));
 }
 
+// GET /api/health  (no sign-in, reveals nothing private): 200 when the server and database answer within 8 seconds, 503 otherwise.
+// Point an uptime monitor (e.g. UptimeRobot) at it so you hear about a stuck dashboard before anyone else does.
+app.get('/api/health', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  let timer;
+  try {
+    const t0 = Date.now();
+    await Promise.race([sql`SELECT 1 AS ok`, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 8000); })]);
+    return res.status(200).json({ ok: true, db: true, ms: Date.now() - t0 });
+  } catch (e) { return res.status(503).json({ ok: false, db: false }); }
+  finally { clearTimeout(timer); }
+});
+
 app.use(async (req, res, next) => {
   if (!req.path.startsWith('/api/')) return next();
   if (req.method === 'OPTIONS' || isPublicApiRoute(req)) return next();
