@@ -2169,15 +2169,15 @@ app.get('/api/public/schools', async (req, res) => {
 // ---------- Marketing-site visitor counter ----------
 // svmedtech.com calls POST once per browser per day and GET to show the total. Only a per-day number is kept
 // (no IP, no cookie). Obvious bots are ignored and one address adds at most 3 visits an hour. The total is
-// sent to the site only once it reaches VISIT_COUNT_MIN (default 500), so a tiny number never shows.
-const VISIT_COUNT_MIN = (process.env.VISIT_COUNT_MIN !== undefined && process.env.VISIT_COUNT_MIN !== '' && Number.isFinite(Number(process.env.VISIT_COUNT_MIN))) ? Math.max(0, Number(process.env.VISIT_COUNT_MIN)) : 500;
+// sent to the site from the first visit; set VISIT_COUNT_MIN on the server to hold it back until a larger number.
+const VISIT_COUNT_MIN = (process.env.VISIT_COUNT_MIN !== undefined && process.env.VISIT_COUNT_MIN !== '' && Number.isFinite(Number(process.env.VISIT_COUNT_MIN))) ? Math.max(0, Number(process.env.VISIT_COUNT_MIN)) : 0;
 const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|axios|java\//i;
 const visitHits = new Map();   // ip -> [timestamps]
 async function siteVisitTotal() {
   const rows = await sql`SELECT COALESCE(SUM(n), 0) AS t FROM site_visits`;
   return Number(rows && rows[0] && rows[0].t) || 0;
 }
-function visitReply(total) { return total >= VISIT_COUNT_MIN ? { show: true, total } : { show: false }; }
+function visitReply(total) { return (total >= VISIT_COUNT_MIN && total > 0) ? { show: true, total } : { show: false }; }
 app.get('/api/public/visits', async (req, res) => {
   try { res.set('Cache-Control', 'public, max-age=60'); return res.json(visitReply(await siteVisitTotal())); }
   catch (err) { return res.json({ show: false }); }
