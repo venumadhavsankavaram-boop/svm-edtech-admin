@@ -42,12 +42,12 @@ app.use(express.json({ limit: '2mb' }));
 // Comma-separated list is allowed, e.g. "https://svmedtech.com,https://www.svmedtech.com".
 const MARKETING_SITE_ORIGINS = (process.env.MARKETING_SITE_ORIGIN || '').split(',').map(x => x.trim().replace(/\/$/, '')).filter(Boolean);
 app.use((req, res, next) => {
-  if ((req.path === '/api/public/leads' || req.path === '/api/public/schools') && MARKETING_SITE_ORIGINS.length) {
+  if (['/api/public/leads', '/api/public/schools', '/api/public/visit', '/api/public/visits'].includes(req.path) && MARKETING_SITE_ORIGINS.length) {
     const origin = req.headers.origin;
     if (origin && MARKETING_SITE_ORIGINS.includes(origin)) {
       res.header('Access-Control-Allow-Origin', origin);
       res.header('Vary', 'Origin');
-      res.header('Access-Control-Allow-Methods', req.path === '/api/public/schools' ? 'GET, OPTIONS' : 'POST, OPTIONS');
+      res.header('Access-Control-Allow-Methods', (req.path === '/api/public/schools' || req.path === '/api/public/visits') ? 'GET, OPTIONS' : 'POST, OPTIONS');
       res.header('Access-Control-Allow-Headers', 'Content-Type');
     }
   }
@@ -429,6 +429,8 @@ async function ensureSchema() {
   // edited from Account → Business Contact. This is the source of truth
   // Venu updates; the public marketing site is a separate static page and
   // has to be told about changes separately, it doesn't read this live.
+  // Marketing-site visitor counter: one row per day, nothing about the visitor is stored.
+  await sql`CREATE TABLE IF NOT EXISTS site_visits (day TEXT PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0)`;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_settings (
       id TEXT PRIMARY KEY,
@@ -603,6 +605,9 @@ const PUBLIC_API_ROUTES = [
   // The marketing site's scrolling "Schools on SVM EdTech" strip: names only,
   // and only schools whose "Show on website" tick is on. CORS-scoped like leads.
   { path: '/api/public/schools', methods: ['GET'] },
+  // Visitor counter for the marketing site (count once, read total). Same CORS scope as leads.
+  { path: '/api/public/visit', methods: ['POST'] },
+  { path: '/api/public/visits', methods: ['GET'] },
   // Hit once a day by an external Render Cron Job, not a logged-in vendor
   // admin — authenticated by its own CRON_SECRET header instead of a
   // session cookie (see the route itself, far below).
@@ -2159,6 +2164,37 @@ app.get('/api/public/schools', async (req, res) => {
     console.error('public schools error:', err);
     return res.status(500).json({ error: 'Something went wrong on the server.' });
   }
+});
+
+// ---------- Marketing-site visitor counter ----------
+// svmedtech.com calls POST once per browser per day and GET to show the total. Only a per-day number is kept
+// (no IP, no cookie). Obvious bots are ignored and one address adds at most 3 visits an hour. The total is
+// sent to the site only once it reaches VISIT_COUNT_MIN (default 500), so a tiny number never shows.
+const VISIT_COUNT_MIN = (process.env.VISIT_COUNT_MIN !== undefined && process.env.VISIT_COUNT_MIN !== '' && Number.isFinite(Number(process.env.VISIT_COUNT_MIN))) ? Math.max(0, Number(process.env.VISIT_COUNT_MIN)) : 500;
+const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|axios|java\//i;
+const visitHits = new Map();   // ip -> [timestamps]
+async function siteVisitTotal() {
+  const rows = await sql`SELECT COALESCE(SUM(n), 0) AS t FROM site_visits`;
+  return Number(rows && rows[0] && rows[0].t) || 0;
+}
+function visitReply(total) { return total >= VISIT_COUNT_MIN ? { show: true, total } : { show: false }; }
+app.get('/api/public/visits', async (req, res) => {
+  try { res.set('Cache-Control', 'public, max-age=60'); return res.json(visitReply(await siteVisitTotal())); }
+  catch (err) { return res.json({ show: false }); }
+});
+app.post('/api/public/visit', async (req, res) => {
+  try {
+    const ua = String(req.headers['user-agent'] || '');
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ip = fwd || req.socket.remoteAddress || 'unknown';
+    const now = Date.now(), hits = (visitHits.get(ip) || []).filter(t => now - t < 3600000);
+    if (!ua || BOT_UA.test(ua) || hits.length >= 3) return res.json(visitReply(await siteVisitTotal()));
+    hits.push(now); visitHits.set(ip, hits);
+    if (visitHits.size > 5000) visitHits.clear();
+    const day = new Date(now + 19800000).toISOString().slice(0, 10);   // India date
+    await sql`INSERT INTO site_visits (day, n) VALUES (${day}, 1) ON CONFLICT (day) DO UPDATE SET n = site_visits.n + 1`;
+    return res.json(visitReply(await siteVisitTotal()));
+  } catch (err) { return res.json({ show: false }); }
 });
 
 app.post('/api/public/leads', async (req, res) => {
