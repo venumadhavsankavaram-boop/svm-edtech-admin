@@ -104,6 +104,30 @@
     display:inline-block; margin-left:6px; background:rgba(255,255,255,0.18); border-radius:10px; padding:1px 7px;
     font-size:0.72rem; font-weight:700;
   }
+  /* ---------- Notification bell + red balloons ---------- */
+  .bell-btn{position:relative; width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,0.28); background:rgba(255,255,255,0.10); color:#fff; font-size:1.2rem; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; transition:background .2s, transform .15s;}
+  .bell-btn:hover{background:rgba(255,255,255,0.20);} .bell-btn:active{transform:scale(.94);}
+  .bell-btn.ring .bell-ic{animation:bellRing 1.1s ease-in-out 2; transform-origin:50% 12%;}
+  .bell-badge{position:absolute; top:-5px; right:-5px; min-width:20px; height:20px; padding:0 6px; border-radius:11px; background:linear-gradient(135deg,#ff4d7d,#e0245e); color:#fff; font-size:.72rem; font-weight:800; line-height:20px; text-align:center; box-shadow:0 0 0 2px #1F2A6B, 0 3px 8px rgba(224,36,94,.45); display:none; animation:balloonPop .35s cubic-bezier(.2,1.6,.4,1);}
+  .bell-badge.show{display:block;}
+  .count-pill.balloon{background:linear-gradient(135deg,#ff4d7d,#e0245e) !important; color:#fff; box-shadow:0 2px 6px rgba(224,36,94,.4); animation:balloonPop .35s cubic-bezier(.2,1.6,.4,1);}
+  .bell-panel{position:fixed; z-index:200; width:min(390px,94vw); max-height:min(72vh,560px); overflow:auto; background:#fff; border-radius:16px; box-shadow:0 18px 50px rgba(20,25,80,.35); border:1px solid #e3e6f5; display:none;}
+  .bell-panel.open{display:block; animation:panelIn .18s ease-out;}
+  .bell-head{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px 10px; position:sticky; top:0; background:#fff; border-bottom:1px solid #eef0fa;}
+  .bell-head b{font-size:1rem; color:var(--navy);} .bell-head small{color:var(--ink-soft); font-size:.74rem;}
+  .bell-x{border:0; background:#f1f2fb; width:30px; height:30px; border-radius:50%; font-size:1.1rem; cursor:pointer; color:var(--navy);}
+  .bell-list{list-style:none; margin:0; padding:8px;}
+  .bell-item{display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; cursor:pointer; border:0; background:none; width:100%; text-align:left; font-family:inherit;}
+  .bell-item:hover,.bell-item:active{background:#f4f5fd;}
+  .bell-item .ic{flex:none; width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:1.2rem; background:#EEF0FB;}
+  .bell-item.hot .ic{background:#FCE4EA;} .bell-item.warm .ic{background:#FFF3DE;}
+  .bell-item .tx{flex:1; min-width:0; font-weight:700; font-size:.9rem; color:var(--navy); line-height:1.3;} .bell-item .tx small{display:block; font-weight:500; color:var(--ink-soft); font-size:.76rem; margin-top:2px; overflow-wrap:anywhere;}
+  .bell-item .go{color:#9aa0c8; font-size:1.2rem;}
+  .bell-clear{padding:26px 16px 30px; text-align:center; color:var(--good); font-weight:700;} .bell-clear small{display:block; color:var(--ink-soft); font-weight:500; margin-top:4px;}
+  @keyframes balloonPop{0%{transform:scale(.3);opacity:0} 100%{transform:scale(1);opacity:1}}
+  @keyframes bellRing{0%,100%{transform:rotate(0)} 15%{transform:rotate(14deg)} 30%{transform:rotate(-12deg)} 45%{transform:rotate(9deg)} 60%{transform:rotate(-6deg)} 75%{transform:rotate(3deg)}}
+  @keyframes panelIn{from{opacity:0; transform:translateY(-6px)} to{opacity:1; transform:none}}
+  @media (prefers-reduced-motion:reduce){.bell-badge,.count-pill.balloon,.bell-panel.open{animation:none} .bell-btn.ring .bell-ic{animation:none}}
   .tab-panel{display:none;}
   .tab-panel.active{display:block;}
 
@@ -265,7 +289,8 @@
   .lead-btn.wa{background:#E4F7EE;color:#12744F}
   .lead-btn.mail{background:#F5F5FB;color:var(--ink-soft)}
   @media (max-width:760px){
-    header.top{position:static;padding:12px 14px;flex-wrap:wrap;gap:10px}
+    header.top{position:relative;padding:12px 14px;flex-wrap:wrap;gap:10px}
+    .hdr-right .bell-btn{position:absolute; top:10px; right:14px; z-index:2;}
     header.top h1{font-size:1rem}
     header.top .sub{display:none}
     .hdr-right{gap:8px;flex-wrap:wrap}
@@ -384,6 +409,7 @@
       <div class="sub">Schools, leads, billing and support in one place</div>
     </div>
     <div class="hdr-right">
+      <button class="bell-btn" id="bellBtn" type="button" aria-label="Notifications" aria-haspopup="true" aria-expanded="false"><span class="bell-ic">🔔</span><span class="bell-badge" id="bellBadge"></span></button>
       <a class="btn btn-ghost" href="https://svmedtech.com" target="_blank" rel="noopener">Website</a>
       <a class="btn btn-ghost" href="https://demo.svmedtech.com" target="_blank" rel="noopener">Demo</a>
       <span class="who" id="whoAmI"></span>
@@ -391,6 +417,8 @@
       <button class="btn btn-ghost" id="btnLogout">Log out</button>
     </div>
   </header>
+
+  <div class="bell-panel" id="bellPanel" role="dialog" aria-label="Notifications"></div>
 
   <nav class="tabbar">
     <button class="tab-btn active" data-tab="overview">Overview</button>
@@ -1255,13 +1283,13 @@ function populateParentSchoolSelect(excludeId) {
 
 function updateSupportCountPill(n) {
   const pill = $('#supportCountPill');
-  if (n > 0) { pill.textContent = n; pill.style.display = 'inline-block'; }
+  if (n > 0) { pill.textContent = n; pill.classList.add('balloon'); pill.style.display = 'inline-block'; }
   else pill.style.display = 'none';
 }
 
 function updateLeadsCountPill(n) {
   const pill = $('#leadsCountPill');
-  if (n > 0) { pill.textContent = n; pill.style.display = 'inline-block'; }
+  if (n > 0) { pill.textContent = n; pill.classList.add('balloon'); pill.style.display = 'inline-block'; }
   else pill.style.display = 'none';
 }
 
@@ -1424,7 +1452,76 @@ function onboardCell(s) {
     `<div class="school-notes">${full ? '✓ Fully onboarded' : 'Onboarding ' + done + ' of ' + st.length + ' · next: ' + esc(next.label.replace(/ \(.*\)/, ''))}</div>`;
 }
 function daysFrom(dateStr) { if (!dateStr) return null; const d = new Date(String(dateStr).slice(0, 10) + 'T00:00:00'); return Math.round((d.getTime() - new Date(new Date().toDateString()).getTime()) / 86400000); }
+/* ---------- Notification bell: one place for everything that needs you ---------- */
+let bellLast = { leads: null, queries: null };
+function placeBellPanel() {
+  const p = $('#bellPanel'), r = $('#bellBtn').getBoundingClientRect();
+  p.style.top = Math.min(r.bottom + 10, window.innerHeight - 160) + 'px';
+  const w = Math.min(390, window.innerWidth * 0.94);
+  p.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+}
+function updateBell(items, s) {
+  const bs = billingSummaryCache || {};
+  const off = (schoolsCache || []).filter(x => x.health === 'offline').length;
+  const n = (s.newLeads || 0) + (s.openQueries || 0) + (bs.overdueCount || 0) + off;
+  const badge = $('#bellBadge'), btn = $('#bellBtn');
+  const had = badge.textContent;
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.classList.toggle('show', n > 0);
+  if (n > 0 && had !== badge.textContent) { btn.classList.remove('ring'); void btn.offsetWidth; btn.classList.add('ring'); }
+  document.title = (n > 0 ? '(' + n + ') ' : '') + 'SVM EdTech Admin';
+  const p = $('#bellPanel');
+  p.innerHTML = `<div class="bell-head"><div><b>Notifications</b><br><small>${n ? n + ' thing' + (n > 1 ? 's' : '') + ' need you' : 'Nothing needs you right now'}</small></div><button class="bell-x" type="button" aria-label="Close">&times;</button></div>` +
+    (items.length ? '<ul class="bell-list">' + items.map(i => `<li><button type="button" class="bell-item ${i.cls}" data-go="${i.tab}"><span class="ic">${i.ic}</span><span class="tx">${i.t}<small>${i.sub}</small></span><span class="go">›</span></button></li>`).join('') + '</ul>' : '<div class="bell-clear">✓ All clear<small>New leads, bills and school problems will show here.</small></div>');
+  p.querySelector('.bell-x').onclick = closeBell;
+  p.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => { closeBell(); goTab(el.dataset.go); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+}
+function closeBell() { $('#bellPanel').classList.remove('open'); $('#bellBtn').setAttribute('aria-expanded', 'false'); }
+$('#bellBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const p = $('#bellPanel');
+  if (p.classList.contains('open')) return closeBell();
+  placeBellPanel(); p.classList.add('open'); $('#bellBtn').setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('click', e => { if (!e.target.closest('#bellPanel') && !e.target.closest('#bellBtn')) closeBell(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBell(); });
+window.addEventListener('resize', () => { if ($('#bellPanel').classList.contains('open')) placeBellPanel(); });
+// Quiet refresh every 90 seconds while the page is open: new leads and queries appear without reloading.
+setInterval(async () => {
+  if (document.hidden || !meCache) return;
+  try {
+    const [sum, leads] = await Promise.all([api('/api/summary'), api('/api/leads')]);
+    const prev = leadsCache.length ? new Set(leadsCache.map(l => l.id)) : null;
+    const fresh = prev ? leads.filter(l => !prev.has(l.id) && l.status === 'new') : [];
+    leadsCache = leads; summaryCache = sum;
+    updateSupportCountPill(sum.openQueries); updateLeadsCountPill(sum.newLeads);
+    updateBell(computeAttention(sum), sum);
+    if (fresh.length) showToast('🔔 New lead: ' + (fresh[0].schoolName || fresh[0].contactName || 'someone') + (fresh.length > 1 ? ' (+' + (fresh.length - 1) + ' more)' : ''), 6000);
+    if (!$('#tab-leads').classList.contains('active') || !fresh.length) return;
+    renderLeadsTable();
+  } catch (e) { /* offline or signed out: try again next time */ }
+}, 90000);
+
 function goTab(t) { const b = document.querySelector('[data-tab="' + t + '"]'); if (b) b.click(); }
+
+function computeAttention(s) {
+  const sch = schoolsCache, leads = leadsCache, bs = billingSummaryCache || {};
+  const newByKind = k => leads.filter(l => l.status === 'new' && (l.kind || '') === k).length;
+  const items = [];
+  const oldNew = leads.filter(l => l.status === 'new' && Date.now() - new Date(l.createdAt).getTime() > 2 * 86400000).length;
+  if (s.newLeads) items.push({ cls: oldNew ? 'hot' : 'warm', ic: '📣', t: `${s.newLeads} new lead${s.newLeads > 1 ? 's' : ''} to call`, sub: KIND_KEYS.filter(k => newByKind(k)).map(k => KIND_LABEL[k] + ' ' + newByKind(k)).join(' · ') + (oldNew ? ` · ${oldNew} waiting 2+ days` : ''), tab: 'leads', btn: 'Open leads' });
+  if (bs.overdueCount) items.push({ cls: 'hot', ic: '💸', t: `${bs.overdueCount} overdue bill${bs.overdueCount > 1 ? 's' : ''}: ${fmtMoney(bs.overdueTotal)}`, sub: 'Remind the school or record the payment', tab: 'billing', btn: 'Billing' });
+  const renew = sch.filter(x => x.planValidUntil && daysFrom(x.planValidUntil) <= 30);
+  if (renew.length) items.push({ cls: renew.some(x => daysFrom(x.planValidUntil) < 0) ? 'hot' : 'warm', ic: '🔁', t: `${renew.length} plan${renew.length > 1 ? 's' : ''} to renew within 30 days`, sub: renew.slice(0, 3).map(x => esc(x.name) + (daysFrom(x.planValidUntil) < 0 ? ' (lapsed)' : ' in ' + daysFrom(x.planValidUntil) + 'd')).join(' · '), tab: 'schools', btn: 'Schools' });
+  const stuck = sch.filter(x => !onboardSteps(x).every(y => y.ok));
+  if (stuck.length) items.push({ cls: 'warm', ic: '🚧', t: `${stuck.length} institute${stuck.length > 1 ? 's' : ''} still being onboarded`, sub: stuck.slice(0, 3).map(x => esc(x.name) + ': ' + esc((onboardSteps(x).find(y => !y.ok) || {}).label || '').replace(/ \(.*\)/, '')).join(' · '), tab: 'schools', btn: 'Schools' });
+  const off = sch.filter(x => x.health === 'offline');
+  if (off.length) items.push({ cls: 'hot', ic: '🔌', t: `${off.length} school${off.length > 1 ? 's' : ''} not reporting`, sub: off.slice(0, 3).map(x => esc(x.name)).join(' · '), tab: 'schools', btn: 'Schools' });
+  const openQ = (typeof quotesCache !== 'undefined' ? quotesCache : []).filter(q => q.effectiveStatus === 'sent' || q.effectiveStatus === 'draft').length;
+  if (openQ) items.push({ cls: '', ic: '🧾', t: `${openQ} quote${openQ > 1 ? 's' : ''} waiting for a reply`, sub: 'Follow up, or convert to a bill once accepted', tab: 'quotes', btn: 'Quotes' });
+  if (s.openQueries) items.push({ cls: 'warm', ic: '🛟', t: `${s.openQueries} open support quer${s.openQueries > 1 ? 'ies' : 'y'}`, sub: 'From schools using the ERP', tab: 'support', btn: 'Support' });
+  return items;
+}
 
 function renderOverview(s) {
   if (!s) return;
@@ -1448,20 +1545,9 @@ function renderOverview(s) {
     kpi('Open support', s.openQueries, s.openQueries ? 'bad' : '', '<span>queries from schools</span>', 'support');
   $$('#summaryCards [data-go]').forEach(el => el.addEventListener('click', () => goTab(el.dataset.go)));
 
-  // Needs attention
-  const items = [];
-  const oldNew = leads.filter(l => l.status === 'new' && Date.now() - new Date(l.createdAt).getTime() > 2 * 86400000).length;
-  if (s.newLeads) items.push({ cls: oldNew ? 'hot' : 'warm', ic: '📣', t: `${s.newLeads} new lead${s.newLeads > 1 ? 's' : ''} to call`, sub: KIND_KEYS.filter(k => newByKind(k)).map(k => KIND_LABEL[k] + ' ' + newByKind(k)).join(' · ') + (oldNew ? ` · ${oldNew} waiting 2+ days` : ''), tab: 'leads', btn: 'Open leads' });
-  if (bs.overdueCount) items.push({ cls: 'hot', ic: '💸', t: `${bs.overdueCount} overdue bill${bs.overdueCount > 1 ? 's' : ''}: ${fmtMoney(bs.overdueTotal)}`, sub: 'Remind the school or record the payment', tab: 'billing', btn: 'Billing' });
-  const renew = sch.filter(x => x.planValidUntil && daysFrom(x.planValidUntil) <= 30);
-  if (renew.length) items.push({ cls: renew.some(x => daysFrom(x.planValidUntil) < 0) ? 'hot' : 'warm', ic: '🔁', t: `${renew.length} plan${renew.length > 1 ? 's' : ''} to renew within 30 days`, sub: renew.slice(0, 3).map(x => esc(x.name) + (daysFrom(x.planValidUntil) < 0 ? ' (lapsed)' : ' in ' + daysFrom(x.planValidUntil) + 'd')).join(' · '), tab: 'schools', btn: 'Schools' });
-  const stuck = sch.filter(x => !onboardSteps(x).every(y => y.ok));
-  if (stuck.length) items.push({ cls: 'warm', ic: '🚧', t: `${stuck.length} institute${stuck.length > 1 ? 's' : ''} still being onboarded`, sub: stuck.slice(0, 3).map(x => esc(x.name) + ': ' + esc((onboardSteps(x).find(y => !y.ok) || {}).label || '').replace(/ \(.*\)/, '')).join(' · '), tab: 'schools', btn: 'Schools' });
-  const off = sch.filter(x => x.health === 'offline');
-  if (off.length) items.push({ cls: 'hot', ic: '🔌', t: `${off.length} school${off.length > 1 ? 's' : ''} not reporting`, sub: off.slice(0, 3).map(x => esc(x.name)).join(' · '), tab: 'schools', btn: 'Schools' });
+  const items = computeAttention(s);
   const openQ = (typeof quotesCache !== 'undefined' ? quotesCache : []).filter(q => q.effectiveStatus === 'sent' || q.effectiveStatus === 'draft').length;
-  if (openQ) items.push({ cls: '', ic: '🧾', t: `${openQ} quote${openQ > 1 ? 's' : ''} waiting for a reply`, sub: 'Follow up, or convert to a bill once accepted', tab: 'quotes', btn: 'Quotes' });
-  if (s.openQueries) items.push({ cls: 'warm', ic: '🛟', t: `${s.openQueries} open support quer${s.openQueries > 1 ? 'ies' : 'y'}`, sub: 'From schools using the ERP', tab: 'support', btn: 'Support' });
+  updateBell(items, s);
   $('#ovAttention').innerHTML = items.length ? '<ul class="ov-att">' + items.map(i => `<li class="${i.cls}"><span class="ic">${i.ic}</span><div class="tx">${i.t}<small>${i.sub}</small></div><button class="btn btn-light btn-sm" data-go="${i.tab}">${i.btn}</button></li>`).join('') + '</ul>' : '<div class="ov-clear">✓ All clear. Nothing needs you right now.</div>';
   $$('#ovAttention [data-go]').forEach(el => el.addEventListener('click', () => goTab(el.dataset.go)));
 
