@@ -9,7 +9,7 @@ t('add-ons live in their own column and are added without touching existing data
 t('only known add-on names are kept', () => {
   const m = /const PLAN_ADDON_KEYS = (\[[^\]]*\]);\nfunction cleanAddons\(v\) \{[^\n]*\}/.exec(srv); assert.ok(m);
   const cleanAddons = new Function(m[0] + '; return cleanAddons;')();
-  assert.deepEqual(cleanAddons(['scouts', 'bogus', 'scouts', 'followup']), ['scouts', 'followup']); assert.deepEqual(cleanAddons(null), []); assert.deepEqual(cleanAddons('scouts'), []); assert.deepEqual(cleanAddons([]), []);
+  assert.deepEqual(cleanAddons(['biometric', 'scouts', 'bogus', 'scouts', 'followup']), ['scouts', 'followup', 'biometric']); assert.deepEqual(cleanAddons(null), []); assert.deepEqual(cleanAddons('scouts'), []); assert.deepEqual(cleanAddons([]), []);
 });
 t('create, edit, list and heartbeat all carry planAddons', () => {
   assert.ok(srv.includes('plan_modules, plan_addons, plan_students') && srv.includes('${JSON.stringify(cleanAddons(planAddons))}'));
