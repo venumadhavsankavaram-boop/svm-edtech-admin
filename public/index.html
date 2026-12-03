@@ -684,6 +684,7 @@
         <label>Optional add-ons <span style="font-weight:400; color:var(--ink-soft);">(extra facilities, not part of any plan)</span></label>
         <div style="display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:6px;">
           <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="scouts"> Scouts &amp; Guides</label>
+          <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="followup"> Follow-up Hub</label>
         </div>
         <div style="font-size:0.76rem; color:var(--ink-soft); margin-top:4px;">Tick only if this school needs it. Once the school's plan is known, schools without the tick do not get the add-on.</div>
       </div>
@@ -2041,7 +2042,7 @@ function tierPrice(tier, n) {
 const PLAN_MODULE_LABELS = {
   fees: 'Fees & Payments', attendance: 'Attendance', exams: 'Exams & Marks', accounting: 'Accounting', staff_basic: 'Staff directory & attendance', staff_payroll: 'Staff payroll', inventory: 'Inventory', hostel: 'Hostel', transport: 'Transport', library: 'Library', timetable_homework: 'Timetable & Homework', communications: 'Communications', transport_library: 'Transport + Library',
 };
-const PLAN_ADDON_LABELS = { scouts: 'Scouts & Guides' };
+const PLAN_ADDON_LABELS = { scouts: 'Scouts & Guides', followup: 'Follow-up Hub' };
 function getSelectedPlanModules() {
   return Array.from(document.querySelectorAll('.plan-module-cb:checked')).map(cb => cb.value);
 }
