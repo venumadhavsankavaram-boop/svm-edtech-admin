@@ -1,0 +1,28 @@
+// Optional add-ons (Scouts & Guides): a separate field, kept out of plans and billing.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8'), ui = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), bl = fs.readFileSync(new URL('../billing-logic.js', import.meta.url), 'utf8');
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('  ok  ' + name); };
+t('add-ons live in their own column and are added without touching existing data', () => {
+  assert.ok(srv.includes("ADD COLUMN IF NOT EXISTS plan_addons JSONB NOT NULL DEFAULT '[]'"));
+});
+t('only known add-on names are kept', () => {
+  const m = /const PLAN_ADDON_KEYS = (\[[^\]]*\]);\nfunction cleanAddons\(v\) \{[^\n]*\}/.exec(srv); assert.ok(m);
+  const cleanAddons = new Function(m[0] + '; return cleanAddons;')();
+  assert.deepEqual(cleanAddons(['scouts', 'bogus', 'scouts']), ['scouts']); assert.deepEqual(cleanAddons(null), []); assert.deepEqual(cleanAddons('scouts'), []); assert.deepEqual(cleanAddons([]), []);
+});
+t('create, edit, list and heartbeat all carry planAddons', () => {
+  assert.ok(srv.includes('plan_modules, plan_addons, plan_students') && srv.includes('${JSON.stringify(cleanAddons(planAddons))}'));
+  assert.ok(srv.includes('planAddons !== undefined ? cleanAddons(planAddons) : cleanAddons(cur.plan_addons)'), 'an edit that does not send add-ons keeps them');
+  assert.ok(srv.includes('planAddons: cleanAddons(row.plan_addons)') && srv.includes('planAddons: cleanAddons(school.plan_addons)'));
+});
+t('plan rules are untouched: add-ons are not plan modules, and billing ignores them', () => {
+  const k = /const PLAN_MODULE_KEYS = \[([^\]]*)\]/.exec(srv); assert.ok(k && !k[1].includes('scouts'));
+  assert.ok(!bl.includes('scouts') && !/planAddons/.test(bl));
+  const pf = srv.slice(srv.indexOf('function normalizePlanFields'), srv.indexOf('function normalizePlanFields') + 900); assert.ok(!pf.includes('Addon'));
+});
+t('the school form has an Add-ons tick box that tier plans do not lock', () => {
+  assert.ok(ui.includes('class="plan-addon-cb" value="scouts"') && ui.includes('getSelectedPlanAddons()') && ui.includes('setPlanAddons(s.planAddons || [])'));
+  const f = ui.slice(ui.indexOf('function updatePlanModulesUI'), ui.indexOf('function updatePlanStudentsHint')); assert.ok(!f.includes('plan-addon-cb'));
+});
+console.log('addons: ' + n + ' passed');

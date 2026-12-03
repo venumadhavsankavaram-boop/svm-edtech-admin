@@ -680,6 +680,13 @@
         </div>
         <div style="font-size:0.76rem; color:var(--ink-soft); margin-top:4px;">For an "All Modules" plan every module is included automatically. Only pick individual modules here for "Selected Modules".</div>
       </div>
+      <div class="field" id="planAddonsField">
+        <label>Optional add-ons <span style="font-weight:400; color:var(--ink-soft);">(extra facilities, not part of any plan)</span></label>
+        <div style="display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:6px;">
+          <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="scouts"> Scouts &amp; Guides</label>
+        </div>
+        <div style="font-size:0.76rem; color:var(--ink-soft); margin-top:4px;">Tick only if this school needs it. Once the school's plan is known, schools without the tick do not get the add-on.</div>
+      </div>
       <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
       <div class="grid-2">
         <div class="field">
@@ -1712,7 +1719,7 @@ function renderSchoolsTable(allSchools) {
             <td>
               <div class="school-name" style="${isSub ? 'padding-left:20px;' : ''}">${isSub ? '↳ ' : ''}${esc(s.name)} ${kindBadge(kindOf(s))}${s.accessSuspended ? ' <span class="badge" style="background:#fde8ee; color:#a80d5d;">Access Suspended</span>' : ''}</div>
               ${isSub ? `<div class="school-notes" style="padding-left:20px;">Branch of ${esc(schoolName(s.parentSchoolId))}</div>` : ''}
-              ${s.planType ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">${esc(PLAN_TYPE_LABELS[s.planType] || s.planType)}${s.planType === 'erp_selected_modules' && s.planModules && s.planModules.length ? ' · ' + s.planModules.map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') : ''}</div>` : ''}
+              ${s.planType ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">${esc(PLAN_TYPE_LABELS[s.planType] || s.planType)}${s.planType === 'erp_selected_modules' && s.planModules && s.planModules.length ? ' · ' + s.planModules.map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') : ''}${s.planAddons && s.planAddons.length ? ' · Add-on: ' + s.planAddons.map(m => esc(PLAN_ADDON_LABELS[m] || m)).join(', ') : ''}</div>` : ''}
               ${s.planValidUntil ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">Plan valid until ${dfmt(s.planValidUntil)}${s.planValidUntil < new Date().toISOString().slice(0, 10) ? ' <b style="color:var(--bad);">(lapsed)</b>' : ''}</div>` : ''}
               ${s.notes ? `<div class="school-notes" style="${isSub ? 'padding-left:20px;' : ''}">${esc(s.notes)}</div>` : ''}
               <div style="${isSub ? 'padding-left:20px;' : ''}">${onboardCell(s)}</div>
@@ -2034,9 +2041,12 @@ function tierPrice(tier, n) {
 const PLAN_MODULE_LABELS = {
   fees: 'Fees & Payments', attendance: 'Attendance', exams: 'Exams & Marks', accounting: 'Accounting', staff_basic: 'Staff directory & attendance', staff_payroll: 'Staff payroll', inventory: 'Inventory', hostel: 'Hostel', transport: 'Transport', library: 'Library', timetable_homework: 'Timetable & Homework', communications: 'Communications', transport_library: 'Transport + Library',
 };
+const PLAN_ADDON_LABELS = { scouts: 'Scouts & Guides' };
 function getSelectedPlanModules() {
   return Array.from(document.querySelectorAll('.plan-module-cb:checked')).map(cb => cb.value);
 }
+function getSelectedPlanAddons() { return Array.from(document.querySelectorAll('.plan-addon-cb:checked')).map(cb => cb.value); }
+function setPlanAddons(keys) { const ks = new Set(keys || []); document.querySelectorAll('.plan-addon-cb').forEach(cb => { cb.checked = ks.has(cb.value); }); }
 function setPlanModules(keys) {
   const ks = new Set(keys || []); if (ks.has('transport_library')) { ks.add('transport'); ks.add('library'); }
   document.querySelectorAll('.plan-module-cb').forEach(cb => { cb.checked = ks.has(cb.value); });
@@ -2179,6 +2189,7 @@ function openAddModal() {
   $('#fKind').value = '';
   $('#fPlanType').value = ''; $('#fPlanStudents').value = ''; $('#fStudentsAuto').checked = true; $('#reportedStudentsNote').textContent = '';
   setPlanModules([]);
+  setPlanAddons([]);
   updatePlanModulesUI();
   $('#apiKeyField').style.display = 'none';
   $('#envSnippetField').style.display = 'none';
@@ -2202,6 +2213,7 @@ function openEditModal(id) {
   $('#fStudentsAuto').checked = s.studentsAuto !== false;
   $('#reportedStudentsNote').textContent = s.reportedStudents != null ? "The school's ERP reports " + s.reportedStudents + ' active students' + (s.reportedStudentsAt ? ' (updated ' + new Date(s.reportedStudentsAt).toLocaleString('en-IN') + ')' : '') + '. The typed number above is used only when automatic is off, or until the ERP has reported.' : "The ERP has not reported a student count yet (it does so every few minutes once it has the latest ERP update). The typed number above is used until then.";
   setPlanModules(s.planModules || []);
+  setPlanAddons(s.planAddons || []);
   updatePlanModulesUI();
   $('#fErpUrl').value = s.erpUrl || '';
   $('#fWebsiteUrl').value = s.websiteUrl || '';
@@ -2317,6 +2329,7 @@ $('#schoolForm').addEventListener('submit', async (e) => {
     planStudents: TIER_KEYS.includes($('#fPlanType').value) ? ($('#fPlanStudents').value || null) : null,
     studentsAuto: $('#fStudentsAuto').checked,
     planModules: getSelectedPlanModules(),
+    planAddons: getSelectedPlanAddons(),
     erpUrl: $('#fErpUrl').value,
     websiteUrl: $('#fWebsiteUrl').value,
     status: $('#fStatus').value,

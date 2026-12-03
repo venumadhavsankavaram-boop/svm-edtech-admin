@@ -244,6 +244,8 @@ async function ensureSchema() {
   await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS reported_students_at TIMESTAMPTZ`;
   await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS students_auto BOOLEAN NOT NULL DEFAULT true`;
   await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_modules JSONB NOT NULL DEFAULT '[]'`;
+  // Optional add-ons (e.g. Scouts & Guides): extra facilities not part of any plan; kept apart from plan_modules and never billed through it.
+  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_addons JSONB NOT NULL DEFAULT '[]'`;
   // A manual, vendor-triggered access cutoff for non-payment — never
   // automatic (see suspend/restore routes below). When true, that school's
   // own ERP (via vendor-reporting.js's heartbeat, which now round-trips
@@ -890,6 +892,7 @@ function shapeSchool(row, errorCount24h) {
     studentsAuto: row.students_auto !== false,
     billingStudents: effectiveStudents(row),
     planModules: row.plan_modules || [],
+    planAddons: cleanAddons(row.plan_addons),
     planValidUntil: row.plan_valid_until ? String(row.plan_valid_until instanceof Date ? row.plan_valid_until.toISOString() : row.plan_valid_until).slice(0, 10) : null,
     billingAddress: row.billing_address || null,
     schoolGstin: row.school_gstin || null,
@@ -912,6 +915,9 @@ function cleanStudents(v) { const n = parseInt(v, 10); return v === '' || v == n
 
 // Shared by POST /api/schools and PUT /api/schools/:id. Returns { planType,
 // planModules } (both normalized/validated) or throws a 400-worthy message.
+// Optional add-ons a school can have on top of its plan. Unknown names are dropped.
+const PLAN_ADDON_KEYS = ['scouts'];
+function cleanAddons(v) { return Array.isArray(v) ? PLAN_ADDON_KEYS.filter(k => v.includes(k)) : []; }
 function normalizePlanFields(planType, planModules) {
   const finalPlanType = planType || null;
   if (finalPlanType && !PLAN_TYPES.includes(finalPlanType)) {
@@ -967,7 +973,7 @@ app.post('/api/schools', async (req, res) => {
     const {
       name, erpUrl, websiteUrl, status, notes, onboardedDate,
       billingPlan, billingAmount, billingCycle, contactName, contactEmail, contactPhone,
-      renderServiceId, parentSchoolId, planType, planModules, planStudents, showOnWebsite, websitePlace, kind,
+      renderServiceId, parentSchoolId, planType, planModules, planAddons, planStudents, showOnWebsite, websitePlace, kind,
     } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'School name is required.' });
     const parentErr = await validateParentSchoolId(parentSchoolId || null, null);
@@ -981,13 +987,13 @@ app.post('/api/schools', async (req, res) => {
       INSERT INTO schools (
         id, name, erp_url, website_url, status, notes, api_key, onboarded_date,
         billing_plan, billing_amount, billing_cycle, contact_name, contact_email, contact_phone,
-        render_service_id, parent_school_id, plan_type, plan_modules, plan_students, show_on_website, website_place, kind, kind_locked
+        render_service_id, parent_school_id, plan_type, plan_modules, plan_addons, plan_students, show_on_website, website_place, kind, kind_locked
       )
       VALUES (
         ${id}, ${String(name).trim()}, ${erpUrl || null}, ${websiteUrl || null}, ${status || 'temporary'}, ${notes || null}, ${apiKey}, ${onboardedDate || null},
         ${billingPlan || null}, ${billingAmount != null && billingAmount !== '' ? Number(billingAmount) : null}, ${billingCycle || null},
         ${contactName || null}, ${contactEmail || null}, ${contactPhone || null}, ${renderServiceId ? String(renderServiceId).trim() : null},
-        ${parentSchoolId || null}, ${normalizedPlan.planType}, ${JSON.stringify(normalizedPlan.planModules)}, ${cleanStudents(planStudents)},
+        ${parentSchoolId || null}, ${normalizedPlan.planType}, ${JSON.stringify(normalizedPlan.planModules)}, ${JSON.stringify(cleanAddons(planAddons))}, ${cleanStudents(planStudents)},
         ${showOnWebsite === true}, ${websitePlace ? String(websitePlace).trim().slice(0, 80) : null}, ${cleanKind(kind) || 'school'}, ${!!cleanKind(kind)}
       )
     `;
@@ -1008,7 +1014,7 @@ app.put('/api/schools/:id', async (req, res) => {
     const {
       name, erpUrl, websiteUrl, status, notes, onboardedDate,
       billingPlan, billingAmount, billingCycle, contactName, contactEmail, contactPhone,
-      renderServiceId, parentSchoolId, planType, planModules, planStudents, studentsAuto, showOnWebsite, websitePlace, kind,
+      renderServiceId, parentSchoolId, planType, planModules, planAddons, planStudents, studentsAuto, showOnWebsite, websitePlace, kind,
     } = req.body || {};
     // parentSchoolId: undefined means "not sent, leave as-is"; '' or null
     // means "clear it"; anything else is a candidate parent id to validate.
@@ -1048,6 +1054,7 @@ app.put('/api/schools/:id', async (req, res) => {
         parent_school_id = ${nextParentSchoolId},
         plan_type = ${nextPlanType},
         plan_modules = ${JSON.stringify(nextPlanModules)},
+        plan_addons = ${JSON.stringify(planAddons !== undefined ? cleanAddons(planAddons) : cleanAddons(cur.plan_addons))},
         plan_students = ${planStudents !== undefined ? cleanStudents(planStudents) : cur.plan_students},
         students_auto = ${studentsAuto !== undefined ? studentsAuto !== false : cur.students_auto !== false},
         show_on_website = ${showOnWebsite !== undefined ? showOnWebsite === true : !!cur.show_on_website},
@@ -2679,6 +2686,7 @@ app.post('/api/ingest/heartbeat', async (req, res) => {
       accessSuspendedReason: school.access_suspended_reason || null,
       planType: school.plan_type || null,
       planModules: school.plan_modules || [],
+      planAddons: cleanAddons(school.plan_addons),
       planFeatures: BL.isTier(school.plan_type) ? BL.TIER_FEATURES[school.plan_type] : null,
       planValidUntil: school.plan_valid_until ? String(school.plan_valid_until instanceof Date ? school.plan_valid_until.toISOString() : school.plan_valid_until).slice(0, 10) : null,
     });
