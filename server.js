@@ -916,7 +916,7 @@ function cleanStudents(v) { const n = parseInt(v, 10); return v === '' || v == n
 // Shared by POST /api/schools and PUT /api/schools/:id. Returns { planType,
 // planModules } (both normalized/validated) or throws a 400-worthy message.
 // Optional add-ons a school can have on top of its plan. Unknown names are dropped.
-const PLAN_ADDON_KEYS = ['scouts', 'followup', 'biometric'];
+const PLAN_ADDON_KEYS = ['scouts', 'followup', 'biometric', 'bustrack'];
 function cleanAddons(v) { return Array.isArray(v) ? PLAN_ADDON_KEYS.filter(k => v.includes(k)) : []; }
 function normalizePlanFields(planType, planModules) {
   const finalPlanType = planType || null;
