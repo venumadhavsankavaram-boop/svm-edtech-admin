@@ -688,6 +688,7 @@
           <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="biometric"> Biometric Attendance</label>
           <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="bustrack"> Bus Live Tracking</label>
           <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="appraisal"> Teacher Appraisal (class visits, student feedback, growth plans)</label>
+          <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;"><input type="checkbox" class="plan-addon-cb" value="retention"> Admissions &amp; Retention (enquiry tracker, reasons for leaving, referrals, strength, parent survey)</label>
         </div>
         <div style="font-size:0.76rem; color:var(--ink-soft); margin-top:4px;">Tick only if this school needs it. Once the school's plan is known, schools without the tick do not get the add-on.</div>
       </div>
@@ -2045,7 +2046,7 @@ function tierPrice(tier, n) {
 const PLAN_MODULE_LABELS = {
   fees: 'Fees & Payments', attendance: 'Attendance', exams: 'Exams & Marks', accounting: 'Accounting', staff_basic: 'Staff directory & attendance', staff_payroll: 'Staff payroll', inventory: 'Inventory', hostel: 'Hostel', transport: 'Transport', library: 'Library', timetable_homework: 'Timetable & Homework', communications: 'Communications', transport_library: 'Transport + Library',
 };
-const PLAN_ADDON_LABELS = { scouts: 'Scouts & Guides', followup: 'Follow-up Hub', biometric: 'Biometric Attendance', bustrack: 'Bus Live Tracking', appraisal: 'Teacher Appraisal' };
+const PLAN_ADDON_LABELS = { scouts: 'Scouts & Guides', followup: 'Follow-up Hub', biometric: 'Biometric Attendance', bustrack: 'Bus Live Tracking', appraisal: 'Teacher Appraisal', retention: 'Admissions & Retention' };
 function getSelectedPlanModules() {
   return Array.from(document.querySelectorAll('.plan-module-cb:checked')).map(cb => cb.value);
 }
