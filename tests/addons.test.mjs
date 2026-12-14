@@ -25,4 +25,8 @@ t('the school form has an Add-ons tick box that tier plans do not lock', () => {
   assert.ok(ui.includes('class="plan-addon-cb" value="scouts"') && ui.includes('getSelectedPlanAddons()') && ui.includes('setPlanAddons(s.planAddons || [])'));
   const f = ui.slice(ui.indexOf('function updatePlanModulesUI'), ui.indexOf('function updatePlanStudentsHint')); assert.ok(!f.includes('plan-addon-cb'));
 });
+t('Spoken English can be ticked: known key, a tick box and a label', () => {
+  assert.ok(/const PLAN_ADDON_KEYS = \[[^\]]*'spoken'/.test(srv));
+  assert.ok(ui.includes('class="plan-addon-cb" value="spoken"') && ui.includes("spoken: 'Spoken English'"));
+});
 console.log('addons: ' + n + ' passed');
