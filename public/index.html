@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SVM Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>SVM EdTech Admin</title>
 <meta name="theme-color" content="#1F2A6B">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231F2A6B'/%3E%3Ctext x='32' y='41' font-family='Georgia,serif' font-size='26' font-weight='700' text-anchor='middle' fill='%23F6C98B'%3ESVM%3C/text%3E%3C/svg%3E">
@@ -368,6 +374,108 @@
   .ob-kinds{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:14px;} @media (max-width:560px){ .ob-kinds{grid-template-columns:1fr;} }
   .ob-kind{cursor:pointer; border:2px solid #E3E5EF; border-radius:12px; padding:10px 12px; background:#fff;} .ob-kind.on{border-color:var(--accent); background:#FFF6E3;} .ob-kind b{display:block;} .ob-kind small{color:var(--ink-soft);}
 </style>
+<style id="modernUI">
+/* ============ Modern look (2026-12) ============ */
+:root{
+  --bg:#F4F6FB; --border:#E3E7F3; --line:#E3E7F3; --ink-soft:#5B6180;
+  --shadow:0 1px 2px rgba(20,24,60,.04),0 10px 28px -14px rgba(20,24,60,.16);
+  --radius:16px;
+}
+html{-webkit-text-size-adjust:100%;}
+body{background:var(--bg); -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent;}
+.panel,.card,.ov-kpi{border-radius:var(--radius); border-color:var(--line);}
+.panel-head{padding:18px 22px;}
+.panel-head h2{font-size:1.05rem; letter-spacing:-.01em;}
+.btn{border-radius:10px; transition:transform .08s ease, opacity .15s ease, background .15s ease;}
+.btn:active{transform:scale(.97);}
+.btn-light{border-color:var(--line);}
+th{background:#F7F8FD; border-bottom:1px solid var(--line);}
+td{border-bottom:1px solid #EEF0F8;}
+tbody tr:hover td{background:#FAFBFF;}
+.field input,.field select,.field textarea,.filter-bar select{border-radius:10px; border-color:#D5DAEA;}
+.field input:focus,.field select:focus,.field textarea:focus{box-shadow:0 0 0 3px rgba(168,95,11,.15);}
+.modal{border-radius:20px;}
+.tab-panel.active{animation:tabIn .22s ease;}
+@keyframes tabIn{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+@media (prefers-reduced-motion:reduce){.tab-panel.active{animation:none}}
+header.top{background:linear-gradient(120deg,#171F55,#2A3680); box-shadow:0 2px 14px -6px rgba(10,12,40,.5);}
+.tab-btn svg{width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
+.tab-btn .tl{white-space:nowrap;}
+
+/* ---------- Desktop: side menu ---------- */
+@media (min-width:1000px){
+  header.top{height:60px; padding:0 26px;}
+  .tabbar{position:fixed; left:0; top:60px; bottom:0; width:226px; flex-direction:column; gap:4px; padding:18px 12px; background:#fff; border-right:1px solid var(--line); overflow-y:auto; z-index:40;}
+  .tab-btn{display:flex; align-items:center; gap:12px; padding:11px 14px; border-radius:12px; border-bottom:none; color:var(--ink-soft); font-size:.92rem; text-align:left; width:100%;}
+  .tab-btn:hover{background:#F0F2FA; color:var(--navy);}
+  .tab-btn.active{background:var(--navy); color:#fff; box-shadow:0 8px 18px -10px rgba(31,42,107,.7);}
+  .tab-btn .count-pill{margin-left:auto; background:var(--bad); color:#fff;}
+  main{max-width:1320px; margin:0 auto 0 226px; padding:28px 34px 64px;}
+}
+/* ---------- iPhone / small screens ---------- */
+@media (max-width:999px) and (min-width:761px){
+  .tab-btn{display:inline-flex; align-items:center; gap:8px;}
+}
+@media (max-width:760px){
+  body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));}
+  header.top{padding:max(10px,env(safe-area-inset-top,0px)) 14px 10px;}
+  .bell-btn{width:40px; height:40px;}
+  .hdr-right .btn{min-height:36px;}
+  /* bottom menu bar: every section visible, one tap */
+  .tabbar{position:fixed; left:0; right:0; bottom:0; top:auto; z-index:60; padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px)); gap:0; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); overflow:visible; background:rgba(255,255,255,.94); -webkit-backdrop-filter:saturate(1.6) blur(14px); backdrop-filter:saturate(1.6) blur(14px); border-top:1px solid var(--line); box-shadow:0 -8px 24px -14px rgba(20,24,60,.28);}
+  .tab-btn,.tab-btn[data-tab=leads]{order:0; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:6px 0 4px; min-height:52px; font-size:.62rem; font-weight:600; color:#7A8099; border-bottom:none; border-radius:12px;}
+  .tab-btn .tl{font-size:.62rem; letter-spacing:-.01em;}
+  .tab-btn svg{width:22px; height:22px;}
+  .tab-btn.active{color:var(--navy); background:#EDEFFB;}
+  .tab-btn.active svg{stroke-width:2.2;}
+  .tab-btn .count-pill{position:absolute; top:2px; left:calc(50% + 4px); margin:0; padding:0 5px; min-width:16px; height:16px; line-height:16px; text-align:center; font-size:.6rem; background:var(--bad); color:#fff;}
+  main{padding:14px 12px 24px;}
+  .tab-panel{overflow-x:visible;}
+  .panel{overflow:visible; border-radius:16px;}
+  .panel-head{padding:14px;}
+  .panel-head > div{width:100%; flex-wrap:wrap;}
+  .panel-head .btn{flex:1 1 auto; min-height:42px;}
+  .cards,.cards[style]{grid-template-columns:repeat(2,minmax(0,1fr))!important; gap:10px;}
+  .card{padding:14px;}
+  .card .num{font-size:1.35rem; overflow-wrap:anywhere;}
+  .card .label{font-size:.66rem;}
+  .ov-grid{grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;}
+  .ov-kpi{padding:14px;}
+  .ov-hero{padding:18px; border-radius:18px;}
+  .ov-hero h2{font-size:1.3rem;}
+  .filter-bar{display:grid; grid-template-columns:1fr; gap:8px;}
+  .filter-bar select,.filter-bar input,.field input,.field select,.field textarea,input,select,textarea{font-size:16px!important; min-height:44px; max-width:100%;}
+  .filter-bar select{width:100%;}
+  .btn{min-height:40px;}
+  .btn-sm{min-height:36px; padding:7px 12px;}
+  .chips{flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:none;}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;}
+  /* bottom-sheet pop-ups */
+  .modal-overlay{padding:0; align-items:flex-end;}
+  .modal{width:100%; max-width:100%; max-height:92vh; max-height:92dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:22px 22px 0 0; padding:22px 16px calc(24px + env(safe-area-inset-bottom,0px));}
+  .bell-panel{left:8px!important; right:8px!important; width:auto!important; max-width:none!important;}
+  .toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important;}
+  /* tables become cards */
+  table.m-cards,table.m-cards tbody,table.m-cards tr,table.m-cards td{display:block; width:100%;}
+  table.m-cards thead{display:none;}
+  table.m-cards{border:0; background:transparent; padding:10px;}
+  table.m-cards tr{margin:0 0 10px; padding:12px 14px; background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 1px 2px rgba(20,24,60,.04);}
+  table.m-cards tbody tr:hover td{background:transparent;}
+  table.m-cards td{display:grid; grid-template-columns:minmax(72px,34%) minmax(0,1fr); gap:10px; align-items:start; padding:6px 0; border:0; font-size:.88rem; text-align:left; white-space:normal; overflow-wrap:anywhere;}
+  table.m-cards td::before{content:attr(data-label); font-size:.66rem; text-transform:uppercase; letter-spacing:.05em; font-weight:700; color:var(--ink-soft); padding-top:2px;}
+  table.m-cards td.m-first,table.m-cards td.m-act{display:block;}
+  table.m-cards td.m-first::before,table.m-cards td.m-act::before{display:none;}
+  table.m-cards td.m-first{font-size:.92rem; font-weight:400; padding:2px 0 8px; margin-bottom:4px; border-bottom:1px dashed var(--line);}
+  table.m-cards td.m-act{padding-top:10px; margin-top:4px; border-top:1px dashed var(--line);}
+  table.m-cards td.m-act .btn,table.m-cards td.m-act button,table.m-cards td.m-act a{margin:2px 6px 2px 0;}
+  table.m-cards td.m-empty{display:none;}
+  table.m-cards td.r,table.m-cards td[style*="right"]{text-align:left!important;}
+  .m-v{min-width:0;}
+}
+@media (max-width:360px){ .tab-btn .tl{font-size:.56rem;} }
+</style>
+
 </head>
 <body>
 
@@ -421,13 +529,13 @@
   <div class="bell-panel" id="bellPanel" role="dialog" aria-label="Notifications"></div>
 
   <nav class="tabbar">
-    <button class="tab-btn active" data-tab="overview">Overview</button>
-    <button class="tab-btn" data-tab="schools">Schools</button>
-    <button class="tab-btn" data-tab="billing">Billing</button>
-    <button class="tab-btn" data-tab="quotes">Quotes</button>
-    <button class="tab-btn" data-tab="accounting">Accounting</button>
-    <button class="tab-btn" data-tab="support">Support<span class="count-pill" id="supportCountPill" style="display:none;"></span></button>
-    <button class="tab-btn" data-tab="leads">Leads<span class="count-pill" id="leadsCountPill" style="display:none;"></span></button>
+    <button class="tab-btn active" data-tab="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="tl">Overview</span></button>
+    <button class="tab-btn" data-tab="schools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5-9-5z"/><path d="M7 12.5V17c0 1.2 2.2 2.5 5 2.5s5-1.3 5-2.5v-4.5"/></svg><span class="tl">Schools</span></button>
+    <button class="tab-btn" data-tab="billing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span class="tl">Billing</span></button>
+    <button class="tab-btn" data-tab="quotes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span class="tl">Quotes</span></button>
+    <button class="tab-btn" data-tab="accounting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="tl">Accounts</span></button>
+    <button class="tab-btn" data-tab="support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="tl">Support</span><span class="count-pill" id="supportCountPill" style="display:none;"></span></button>
+    <button class="tab-btn" data-tab="leads"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span class="tl">Leads</span><span class="count-pill" id="leadsCountPill" style="display:none;"></span></button>
   </nav>
 
   <main>
@@ -1176,6 +1284,41 @@ $$('.tab-btn').forEach(btn => {
     $('#tab-' + btn.dataset.tab).classList.add('active');
   });
 });
+
+
+/* ---------- Phone: tables become cards (labels from the column headings) ---------- */
+(function(){
+  let queued=false;
+  function mobilize(){
+    queued=false;
+    document.querySelectorAll('main table:not([data-m]):not(.leads-table), .modal table:not([data-m]):not(.leads-table)').forEach(t=>{
+      const heads=[...t.querySelectorAll('thead th')].map(h=>(h.textContent||'').trim());
+      if(!heads.length||!t.tBodies.length) return;
+      t.setAttribute('data-m','1');
+      t.querySelectorAll('tbody tr').forEach(tr=>{
+        [...tr.children].forEach((td,i)=>{
+          if(td.tagName!=='TD') return;
+          let lab=heads[i]||'';
+          const hasCtl=!!td.querySelector('button,a.btn,.btn');
+          const onlyCtl=hasCtl&&!(td.textContent||'').replace(/\s+/g,'').replace(/[^\w₹]/g,'').length;
+          if(!lab||/^actions?$/i.test(lab)||onlyCtl&&i===tr.children.length-1) td.classList.add('m-act');
+          if(i===0&&!td.classList.contains('m-act')) td.classList.add('m-first');
+          if(!td.children.length&&!(td.textContent||'').trim()) td.classList.add('m-empty');
+          td.setAttribute('data-label',lab);
+          if(!td.classList.contains('m-first')&&!td.classList.contains('m-act')&&td.childNodes.length){
+            const w=document.createElement('div'); w.className='m-v';
+            while(td.firstChild) w.appendChild(td.firstChild);
+            td.appendChild(w);
+          }
+        });
+      });
+      t.classList.add('m-cards');
+    });
+  }
+  function queue(){ if(!queued){ queued=true; requestAnimationFrame(mobilize);} }
+  new MutationObserver(queue).observe(document.body,{childList:true,subtree:true});
+  queue();
+})();
 
 /* ---------- Auth ---------- */
 async function initAuth() {
