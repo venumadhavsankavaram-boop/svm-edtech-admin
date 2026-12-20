@@ -238,7 +238,7 @@ async function ensureSchema() {
   await addColumnIfMissing('schools', "plan_type TEXT");
   // What kind of institute this is: school, junior_college or degree_college. The ERP reports it with its heartbeat; typing it in
   // (Edit, or Onboard a new school) locks it so a heartbeat never overwrites what you chose.
-  await addColumnIfMissing('schools', "kind TEXT NOT NULL DEFAULT 'school'");
+  await addColumnIfMissing('schools', "kind VARCHAR(64) NOT NULL DEFAULT 'school'");
   await addColumnIfMissing('schools', "kind_locked BOOLEAN NOT NULL DEFAULT false");
   await addColumnIfMissing('schools', "plan_students INTEGER");
   // Active students as last reported by the school's own ERP (every heartbeat). students_auto = bill from that count.
@@ -278,7 +278,7 @@ async function ensureSchema() {
       school_id VARCHAR(191) NOT NULL,
       description TEXT,
       amount DECIMAL(12,2) NOT NULL,
-      currency TEXT NOT NULL DEFAULT 'INR',
+      currency VARCHAR(64) NOT NULL DEFAULT 'INR',
       status VARCHAR(40) NOT NULL DEFAULT 'pending',
       due_date DATE,
       paid_at DATETIME(3),
@@ -294,7 +294,7 @@ async function ensureSchema() {
   await addColumnIfMissing('vendor_invoices', "billing_period TEXT");
   // 'manual' = you added it by hand; 'generated' = created by the "Generate
   // Invoices" action, one per school per billing_period.
-  await addColumnIfMissing('vendor_invoices', "source TEXT NOT NULL DEFAULT 'manual'");
+  await addColumnIfMissing('vendor_invoices', "source VARCHAR(64) NOT NULL DEFAULT 'manual'");
   // GST is off by default (SVM EdTech isn't registered yet) but every
   // invoice keeps its own gst_rate/gst_amount at the time it was raised, so
   // switching GST on later never rewrites older invoices' totals.
@@ -312,9 +312,9 @@ async function ensureSchema() {
       school_id VARCHAR(191) NOT NULL,
       subject TEXT NOT NULL,
       message TEXT,
-      priority TEXT NOT NULL DEFAULT 'normal',
+      priority VARCHAR(64) NOT NULL DEFAULT 'normal',
       status VARCHAR(40) NOT NULL DEFAULT 'open',
-      source TEXT NOT NULL DEFAULT 'manual',
+      source VARCHAR(64) NOT NULL DEFAULT 'manual',
       replies JSON NOT NULL DEFAULT ('[]'),
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -326,7 +326,7 @@ async function ensureSchema() {
   // 'support' (a school reporting a problem) vs 'customization' (a school
   // asking for a change) — same table, same status pipeline, just tagged so
   // the Support tab can filter one from the other.
-  await addColumnIfMissing('vendor_queries', "type TEXT NOT NULL DEFAULT 'support'");
+  await addColumnIfMissing('vendor_queries', "type VARCHAR(64) NOT NULL DEFAULT 'support'");
   // Demo requests / general enquiries from the public SVM EdTech marketing
   // site (see /api/public/leads below) — deliberately a separate table from
   // vendor_queries: a query always belongs to an already-onboarded school
@@ -341,7 +341,7 @@ async function ensureSchema() {
       phone TEXT,
       message TEXT,
       status VARCHAR(40) NOT NULL DEFAULT 'new',
-      source TEXT NOT NULL DEFAULT 'website',
+      source VARCHAR(64) NOT NULL DEFAULT 'website',
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     )
@@ -428,7 +428,7 @@ async function ensureSchema() {
       description TEXT NOT NULL,
       category TEXT,
       amount DECIMAL(12,2) NOT NULL,
-      currency TEXT NOT NULL DEFAULT 'INR',
+      currency VARCHAR(64) NOT NULL DEFAULT 'INR',
       expense_date DATE NOT NULL DEFAULT (CURRENT_DATE),
       notes TEXT,
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
@@ -499,7 +499,7 @@ async function ensureSchema() {
       school_id VARCHAR(191),
       amount DECIMAL(12,2) NOT NULL,
       paid_on DATE NOT NULL,
-      mode TEXT NOT NULL DEFAULT 'other',
+      mode VARCHAR(64) NOT NULL DEFAULT 'other',
       reference TEXT, notes TEXT,
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       FOREIGN KEY (invoice_id) REFERENCES vendor_invoices(id) ON DELETE CASCADE
