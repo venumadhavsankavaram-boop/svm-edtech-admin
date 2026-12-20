@@ -42,8 +42,13 @@ function typeCast(field, next) {
 // hosting environment's variables if the app hangs on startup even though
 // DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME all look correct. Left off by
 // default since it isn't needed for local/self-hosted MySQL or MariaDB.
-const ssl = /^true$/i.test(process.env.DB_SSL || '')
-  ? { rejectUnauthorized: !/^false$/i.test(process.env.DB_SSL_REJECT_UNAUTHORIZED || 'true') }
+// GoDaddy's MySQL (version 8) only accepts an encrypted connection, so TLS is on by default for any real host. It is off for a
+// database on this same machine (local testing). DB_SSL=false switches it off, DB_SSL=true forces it on, and
+// DB_SSL_REJECT_UNAUTHORIZED=true makes it also verify the server certificate.
+const sslMode = String(process.env.DB_SSL || '').toLowerCase();
+const localDb = /^(localhost|127\.0\.0\.1|::1)$/.test(String(process.env.DB_HOST || ''));
+const ssl = (sslMode === 'true' || (sslMode !== 'false' && !localDb))
+  ? { rejectUnauthorized: /^true$/i.test(process.env.DB_SSL_REJECT_UNAUTHORIZED || '') }
   : undefined;
 
 // connectionLimit was 5 — far too low for how this app actually loads.

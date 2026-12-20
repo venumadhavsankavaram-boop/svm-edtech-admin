@@ -7,7 +7,7 @@ Node 22, Express, MySQL (GoDaddy Hosted Database). It used Neon Postgres before;
 
 | Name | What it is |
 |---|---|
-| DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME | The GoDaddy Hosted Database details (Settings > Hosted Database). Add DB_SSL=true if the app hangs on start |
+| DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME | The GoDaddy Hosted Database details (Settings > Hosted Database). Nothing else to set: GoDaddy supplies these itself, and the connection is encrypted by default (DB_SSL=false turns that off for a local test database) |
 | CRON_SECRET | Copy from the old Render service, if it has one |
 | MARKETING_SITE_ORIGIN | https://svmedtech.com,https://www.svmedtech.com (lets the website send enquiries into Leads) |
 | RENDER_API_KEY | Optional. Only for the old Deploys panel on Render-hosted schools |

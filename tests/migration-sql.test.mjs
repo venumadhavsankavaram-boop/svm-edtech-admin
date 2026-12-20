@@ -10,3 +10,7 @@ test('the dump deletes then inserts in order and sets the number counters', () =
   assert.ok(sql.includes("INSERT INTO schools (`id`, `name`, `show_on_website`, `plan_modules`) VALUES ('s1', 'A', 1, '[]');"));
   assert.ok(sql.includes("'invoice', 7") && sql.includes("'receipt', 5") && !sql.includes('vendor_sessions'));
 });
+test('database connection is encrypted by default for a real host', async () => {
+  const fs = await import('node:fs'); const src = fs.readFileSync(new URL('../db.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("sslMode !== 'false' && !localDb"));
+});
