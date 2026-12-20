@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>SVM EdTech Admin</title>
+<script>try{if(localStorage.getItem("svmTheme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <meta name="theme-color" content="#1F2A6B">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231F2A6B'/%3E%3Ctext x='32' y='41' font-family='Georgia,serif' font-size='26' font-weight='700' text-anchor='middle' fill='%23F6C98B'%3ESVM%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -475,6 +476,63 @@ header.top{background:linear-gradient(120deg,#171F55,#2A3680); box-shadow:0 2px 
 }
 @media (max-width:360px){ .tab-btn .tl{font-size:.56rem;} }
 </style>
+<style id="extrasUI">
+.icon-btn{font-family:inherit; cursor:pointer; border:none; width:40px; height:40px; border-radius:12px; background:rgba(255,255,255,.12); color:#fff; font-size:1.05rem; display:inline-flex; align-items:center; justify-content:center; flex:none;}
+.icon-btn:hover{background:rgba(255,255,255,.2);}
+.sx-ov{position:fixed; inset:0; z-index:300; background:rgba(14,18,48,.55); display:none; align-items:flex-start; justify-content:center; padding:7vh 14px 14px; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);}
+.sx-ov.open{display:flex;}
+.sx-box{width:min(640px,100%); max-height:80vh; display:flex; flex-direction:column; background:var(--panel,#fff); border-radius:18px; box-shadow:0 30px 60px -20px rgba(0,0,0,.5); overflow:hidden;}
+.sx-in{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line);}
+.sx-in input{flex:1; border:0; outline:0; font:inherit; font-size:1rem; background:transparent; color:var(--ink); min-width:0;}
+.sx-in kbd{font-size:.68rem; border:1px solid var(--line); border-radius:6px; padding:2px 6px; color:var(--ink-soft);}
+.sx-res{overflow-y:auto; padding:6px 8px 12px; -webkit-overflow-scrolling:touch;}
+.sx-grp{font-size:.66rem; text-transform:uppercase; letter-spacing:.06em; font-weight:700; color:var(--ink-soft); padding:12px 10px 4px;}
+.sx-item{display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; cursor:pointer; width:100%; border:0; background:transparent; text-align:left; font:inherit; color:var(--ink);}
+.sx-item:hover,.sx-item.sel{background:rgba(42,54,128,.09);}
+.sx-item b{display:block; font-size:.9rem;} .sx-item small{display:block; color:var(--ink-soft); font-size:.76rem; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:60vw;}
+.sx-empty{padding:26px 12px; text-align:center; color:var(--ink-soft); font-size:.9rem;}
+.xp-menu{position:fixed; z-index:310; right:14px; top:64px; background:var(--panel,#fff); border:1px solid var(--line); border-radius:14px; box-shadow:0 20px 40px -16px rgba(0,0,0,.4); padding:8px; min-width:230px; display:none;}
+.xp-menu.open{display:block;}
+.xp-links{display:none;}
+.xp-menu h4{margin:6px 10px 6px; font-size:.7rem; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft);}
+.xp-menu button{display:flex; width:100%; justify-content:space-between; gap:12px; border:0; background:transparent; padding:11px 12px; border-radius:10px; font:inherit; font-size:.9rem; cursor:pointer; color:var(--ink);}
+.xp-menu button:hover{background:rgba(42,54,128,.09);}
+.xp-menu button span{color:var(--ink-soft); font-size:.78rem;}
+@media (max-width:760px){ .hdr-right a.btn{display:none;} .hdr-right{gap:8px;} .xp-links{display:block!important;} .xp-menu{left:12px; right:12px; top:auto; bottom:calc(86px + env(safe-area-inset-bottom,0px));} .sx-ov{padding-top:max(14px,env(safe-area-inset-top,0px));} .sx-in input{font-size:16px;} }
+
+/* ============ Dark mode ============ */
+html[data-theme=dark]{color-scheme:dark;
+  --bg:#0D1124; --panel:#161B33; --ink:#E6E9F7; --ink-soft:#9AA2C6; --border:#272E50; --line:#272E50;
+  --navy:#B9C3FF; --navy-soft:#2A3680; --accent:#E39A3B; --good:#35C493; --warn:#E3B04B; --bad:#FF6B8E;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 30px -14px rgba(0,0,0,.6);}
+html[data-theme=dark] body{background:var(--bg); color:var(--ink);}
+html[data-theme=dark] header.top{background:linear-gradient(120deg,#0E1340,#1D2766);}
+html[data-theme=dark] .tabbar{background:#121730; border-color:var(--line);}
+html[data-theme=dark] .tab-btn{color:#9AA2C6;}
+html[data-theme=dark] .tab-btn:hover{background:#1B2142; color:#fff;}
+html[data-theme=dark] .tab-btn.active{background:#2A3680; color:#fff; box-shadow:none;}
+@media (max-width:760px){ html[data-theme=dark] .tabbar{background:rgba(18,23,48,.94);} html[data-theme=dark] .tab-btn.active{background:#232B63;} }
+html[data-theme=dark] .panel,html[data-theme=dark] .card,html[data-theme=dark] .ov-kpi,html[data-theme=dark] .modal,html[data-theme=dark] .login-card,html[data-theme=dark] .bell-panel,html[data-theme=dark] .lc-card{background:var(--panel); color:var(--ink); border-color:var(--line);}
+html[data-theme=dark] th{background:#1B2142; color:var(--ink-soft); border-color:var(--line);}
+html[data-theme=dark] td{border-color:#222949; color:var(--ink);}
+html[data-theme=dark] tbody tr:hover td{background:#1B2142;}
+html[data-theme=dark] .btn-light,html[data-theme=dark] .chip,html[data-theme=dark] .lead-btn{background:#1D2347; color:var(--ink); border-color:var(--line);}
+html[data-theme=dark] .chip.on{background:#2A3680; color:#fff; border-color:#2A3680;}
+html[data-theme=dark] .btn-danger{background:#3A1B2A; color:#FF8FA9;}
+html[data-theme=dark] input,html[data-theme=dark] select,html[data-theme=dark] textarea{background:#101530; color:var(--ink); border-color:#313963;}
+html[data-theme=dark] ::placeholder{color:#6F7699;}
+html[data-theme=dark] .field label,html[data-theme=dark] .panel-head h2,html[data-theme=dark] .modal h3,html[data-theme=dark] .card .num,html[data-theme=dark] .school-name{color:var(--navy);}
+html[data-theme=dark] [style*="background:#fff"],html[data-theme=dark] [style*="background: #fff"],html[data-theme=dark] [style*="background:#FFF"],html[data-theme=dark] [style*="background:#F5F5FB"],html[data-theme=dark] [style*="background:#FAFAFE"],html[data-theme=dark] [style*="background:#FFFBF3"]{background:var(--panel)!important; color:var(--ink);}
+html[data-theme=dark] [style*="background:#FFF3E0"]{background:#3A2C12!important; color:#F0D79A!important; border-color:#6B5320!important;}
+html[data-theme=dark] .ov-att li,html[data-theme=dark] .ov-pipe > *,html[data-theme=dark] .activity-item{border-color:var(--line);}
+html[data-theme=dark] table.m-cards tr{background:#1B2142; border-color:var(--line);}
+html[data-theme=dark] .leads-table tr{background:#1B2142!important; border-color:var(--line);}
+html[data-theme=dark] .kind-school{background:#25306F; color:#C9D2FF;} html[data-theme=dark] .kind-junior_college{background:#16392F; color:#7EE3B9;} html[data-theme=dark] .kind-degree_college{background:#43301A; color:#F2C27A;} html[data-theme=dark] .kind-none{background:#262C4A; color:#9AA2C6;}
+html[data-theme=dark] .sx-item:hover,html[data-theme=dark] .sx-item.sel,html[data-theme=dark] .xp-menu button:hover{background:#222A55;}
+html[data-theme=dark] .sx-box,html[data-theme=dark] .xp-menu{background:var(--panel);}
+html[data-theme=dark] .tab-btn.active svg{stroke:#fff;}
+</style>
+
 
 </head>
 <body>
@@ -517,6 +575,9 @@ header.top{background:linear-gradient(120deg,#171F55,#2A3680); box-shadow:0 2px 
       <div class="sub">Schools, leads, billing and support in one place</div>
     </div>
     <div class="hdr-right">
+      <button class="icon-btn" id="btnSearch" type="button" aria-label="Search" title="Search (Ctrl+K)">🔍</button>
+      <button class="icon-btn" id="btnExport" type="button" aria-label="Download data" title="Download data">⬇️</button>
+      <button class="icon-btn" id="btnTheme" type="button" aria-label="Dark mode" title="Dark mode">🌙</button>
       <button class="bell-btn" id="bellBtn" type="button" aria-label="Notifications" aria-haspopup="true" aria-expanded="false"><span class="bell-ic">🔔</span><span class="bell-badge" id="bellBadge"></span></button>
       <a class="btn btn-ghost" href="https://svmedtech.com" target="_blank" rel="noopener">Website</a>
       <a class="btn btn-ghost" href="https://demo.svmedtech.com" target="_blank" rel="noopener">Demo</a>
@@ -1320,6 +1381,114 @@ $$('.tab-btn').forEach(btn => {
   queue();
 })();
 
+
+/* ======================= Extras: search, dark mode, downloads, WhatsApp ======================= */
+(function(){
+  const $x = s => document.querySelector(s);
+  /* ---- dark mode ---- */
+  function applyTheme(t){
+    document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+    const b = $x('#btnTheme'); if (b) { b.textContent = t === 'dark' ? '☀️' : '🌙'; b.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'; }
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#0E1340' : '#1F2A6B';
+  }
+  let theme = 'light'; try { theme = localStorage.getItem('svmTheme') || 'light'; } catch (e) {}
+  applyTheme(theme);
+  $x('#btnTheme').addEventListener('click', () => { theme = theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('svmTheme', theme); } catch (e) {} applyTheme(theme); });
+
+  /* ---- global search ---- */
+  const ov = document.createElement('div'); ov.className = 'sx-ov'; ov.id = 'sxOv';
+  ov.innerHTML = '<div class="sx-box" role="dialog" aria-label="Search"><div class="sx-in"><span>🔍</span><input id="sxIn" type="search" placeholder="Search schools, bills, leads, quotes, support…" autocomplete="off"><kbd>Esc</kbd></div><div class="sx-res" id="sxRes"></div></div>';
+  document.body.appendChild(ov);
+  const SKIP = /key|token|secret|password|hash|meta|modules|addons|lines/i;
+  const blob = o => Object.keys(o).filter(k => !SKIP.test(k)).map(k => o[k]).filter(v => typeof v === 'string' || typeof v === 'number').join(' ').toLowerCase();
+  function openSearch(){ closeExport(); ov.classList.add('open'); const i = $x('#sxIn'); i.value = ''; renderRes(''); setTimeout(() => i.focus(), 30); }
+  function closeSearch(){ ov.classList.remove('open'); }
+  function sName(id){ const s = (schoolsCache || []).find(x => x.id === id); return s ? s.name : ''; }
+  function sources(){
+    const m = n => typeof fmtMoney === 'function' ? fmtMoney(n) : n;
+    return [
+      { g: 'Schools', tab: 'schools', rows: schoolsCache || [], t: x => x.name, s: x => [x.contactName, x.contactPhone, x.erpUrl].filter(Boolean).join(' · ') },
+      { g: 'Bills', tab: 'billing', rows: invoicesCache || [], t: x => (x.invoiceNumber || 'Invoice') + ' · ' + sName(x.schoolId), s: x => [x.description, m(x.balance || 0) + ' due', x.effectiveStatus].filter(Boolean).join(' · '), extra: x => sName(x.schoolId) },
+      { g: 'Receipts', tab: 'billing', rows: (typeof paymentsCache !== 'undefined' ? paymentsCache : []) || [], t: x => (x.receiptNumber || 'Receipt') + ' · ' + sName(x.schoolId), s: x => m(x.amount || 0) + (x.reference ? ' · ' + x.reference : ''), extra: x => sName(x.schoolId) },
+      { g: 'Quotes', tab: 'quotes', rows: (typeof quotesCache !== 'undefined' ? quotesCache : []) || [], t: x => (x.quoteNumber || 'Quote') + ' · ' + (x.partyName || ''), s: x => [x.effectiveStatus, x.totalAmount != null ? m(x.totalAmount) : ''].filter(Boolean).join(' · ') },
+      { g: 'Leads', tab: 'leads', rows: leadsCache || [], t: x => x.schoolName || x.contactName, s: x => [x.contactName, x.phone, x.email, x.status].filter(Boolean).join(' · ') },
+      { g: 'Support', tab: 'support', rows: queriesCache || [], t: x => x.subject, s: x => [sName(x.schoolId), x.status].filter(Boolean).join(' · '), extra: x => sName(x.schoolId) },
+      { g: 'Expenses', tab: 'accounting', rows: expensesCache || [], t: x => x.description, s: x => [x.category, m(x.amount || 0)].filter(Boolean).join(' · ') },
+    ];
+  }
+  let sel = -1;
+  function renderRes(q){
+    const box = $x('#sxRes'); q = q.trim().toLowerCase();
+    if (!q) { box.innerHTML = '<div class="sx-empty">Type a school name, bill number, phone, email or anything you remember.</div>'; return; }
+    const words = q.split(/\s+/); let html = '', n = 0; window.__sx = [];
+    sources().forEach(src => {
+      const hits = src.rows.filter(r => { const b = blob(r) + ' ' + (src.extra ? String(src.extra(r)).toLowerCase() : ''); return words.every(w => b.includes(w)); }).slice(0, 6);
+      if (!hits.length) return;
+      html += '<div class="sx-grp">' + src.g + '</div>';
+      hits.forEach(r => { window.__sx.push(src.tab); html += '<button class="sx-item" data-i="' + (window.__sx.length - 1) + '"><div><b>' + esc(src.t(r) || '—') + '</b><small>' + esc(src.s(r) || '') + '</small></div></button>'; n++; });
+    });
+    box.innerHTML = n ? html : '<div class="sx-empty">Nothing found for “' + esc(q) + '”.</div>'; sel = -1;
+  }
+  $x('#sxIn').addEventListener('input', e => renderRes(e.target.value));
+  $x('#sxRes').addEventListener('click', e => { const b = e.target.closest('.sx-item'); if (!b) return; closeSearch(); goTab(window.__sx[+b.dataset.i]); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  ov.addEventListener('click', e => { if (e.target === ov) closeSearch(); });
+  $x('#btnSearch').addEventListener('click', openSearch);
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
+    else if (e.key === 'Escape') { closeSearch(); closeExport(); }
+    else if (ov.classList.contains('open') && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
+      const items = [...document.querySelectorAll('#sxRes .sx-item')]; if (!items.length) return;
+      if (e.key === 'Enter') { (items[sel] || items[0]).click(); return; }
+      e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle('sel', i === sel)); items[sel].scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  /* ---- downloads (CSV opens in Excel) ---- */
+  const menu = document.createElement('div'); menu.className = 'xp-menu'; menu.id = 'xpMenu'; document.body.appendChild(menu);
+  function closeExport(){ menu.classList.remove('open'); }
+  const SETS = () => [
+    ['Schools', 'schools', schoolsCache, null],
+    ['Bills (invoices)', 'invoices', invoicesCache, r => ({ school: sName(r.schoolId) })],
+    ['Receipts (payments)', 'receipts', typeof paymentsCache !== 'undefined' ? paymentsCache : [], r => ({ school: sName(r.schoolId) })],
+    ['Quotes', 'quotes', typeof quotesCache !== 'undefined' ? quotesCache : [], null],
+    ['Leads', 'leads', leadsCache, null],
+    ['Expenses', 'expenses', expensesCache, null],
+    ['Support queries', 'support', queriesCache, r => ({ school: sName(r.schoolId) })],
+  ];
+  function toCsv(rows, extra){
+    const keys = []; const flat = rows.map(r => { const o = Object.assign({}, extra ? extra(r) : {}); Object.keys(r).forEach(k => { if (!SKIP.test(k) && (r[k] === null || ['string', 'number', 'boolean'].includes(typeof r[k]))) o[k] = r[k]; }); return o; });
+    flat.forEach(o => Object.keys(o).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+    const q = v => { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    return '\ufeff' + [keys.map(q).join(',')].concat(flat.map(o => keys.map(k => q(o[k])).join(','))).join('\r\n');
+  }
+  function download(name, text){
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  $x('#btnExport').addEventListener('click', e => {
+    e.stopPropagation(); closeSearch();
+    if (menu.classList.contains('open')) return closeExport();
+    menu.innerHTML = '<h4>Download as Excel (CSV)</h4>' + SETS().map((s, i) => '<button data-i="' + i + '">' + s[0] + '<span>' + (s[2] || []).length + ' rows</span></button>').join('') + '<div class="xp-links"><h4>Shortcuts</h4><button data-url="https://svmedtech.com">Open website<span>↗</span></button><button data-url="https://demo.svmedtech.com">Open demo<span>↗</span></button></div>';
+    menu.classList.add('open');
+  });
+  menu.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.url) { window.open(b.dataset.url, '_blank', 'noopener'); closeExport(); return; } const s = SETS()[+b.dataset.i];
+    if (!(s[2] || []).length) { showToast('Nothing to download yet'); return; }
+    download('svm-' + s[1] + '-' + new Date().toISOString().slice(0, 10) + '.csv', toCsv(s[2], s[3])); closeExport();
+  });
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) closeExport(); });
+})();
+
+/* ---- WhatsApp reminder on bills ---- */
+function waLink(inv){
+  const sc = (schoolsCache || []).find(x => x.id === inv.schoolId) || {};
+  let ph = String(sc.contactPhone || '').replace(/\D/g, ''); if (ph.length === 11 && ph[0] === '0') ph = ph.slice(1); if (ph.length === 10) ph = '91' + ph;
+  const od = inv.effectiveStatus === 'overdue';
+  const msg = `Hello${sc.contactName ? ' ' + sc.contactName : ''}, this is SVM EdTech. Invoice ${inv.invoiceNumber || ''}${inv.description ? ' (' + inv.description + ')' : ''} for ${money2(inv.balance)} ${od ? 'was due on' : 'is due on'} ${dfmt(inv.dueDate)}. Kindly pay at your earliest and let us know once done. Thank you!`;
+  return 'https://wa.me/' + ph + '?text=' + encodeURIComponent(msg);
+}
+
 /* ---------- Auth ---------- */
 async function initAuth() {
   try {
@@ -1668,6 +1837,8 @@ function computeAttention(s) {
   const oldNew = leads.filter(l => l.status === 'new' && Date.now() - new Date(l.createdAt).getTime() > 2 * 86400000).length;
   if (s.newLeads) items.push({ cls: oldNew ? 'hot' : 'warm', ic: '📣', t: `${s.newLeads} new lead${s.newLeads > 1 ? 's' : ''} to call`, sub: KIND_KEYS.filter(k => newByKind(k)).map(k => KIND_LABEL[k] + ' ' + newByKind(k)).join(' · ') + (oldNew ? ` · ${oldNew} waiting 2+ days` : ''), tab: 'leads', btn: 'Open leads' });
   if (bs.overdueCount) items.push({ cls: 'hot', ic: '💸', t: `${bs.overdueCount} overdue bill${bs.overdueCount > 1 ? 's' : ''}: ${fmtMoney(bs.overdueTotal)}`, sub: 'Remind the school or record the payment', tab: 'billing', btn: 'Billing' });
+  const dueSoon = (invoicesCache || []).filter(i => i.status !== 'cancelled' && i.balance > 0 && i.effectiveStatus !== 'overdue' && i.dueDate && daysFrom(i.dueDate) !== null && daysFrom(i.dueDate) >= 0 && daysFrom(i.dueDate) <= 7);
+  if (dueSoon.length) items.push({ cls: 'warm', ic: '⏰', t: `${dueSoon.length} bill${dueSoon.length > 1 ? 's' : ''} due in the next 7 days: ${fmtMoney(dueSoon.reduce((a, i) => a + Number(i.balance || 0), 0))}`, sub: dueSoon.slice(0, 3).map(i => esc(schoolName(i.schoolId)) + ' · ' + esc(i.invoiceNumber || '')).join(' · '), tab: 'billing', btn: 'Billing' });
   const renew = sch.filter(x => x.planValidUntil && daysFrom(x.planValidUntil) <= 30);
   if (renew.length) items.push({ cls: renew.some(x => daysFrom(x.planValidUntil) < 0) ? 'hot' : 'warm', ic: '🔁', t: `${renew.length} plan${renew.length > 1 ? 's' : ''} to renew within 30 days`, sub: renew.slice(0, 3).map(x => esc(x.name) + (daysFrom(x.planValidUntil) < 0 ? ' (lapsed)' : ' in ' + daysFrom(x.planValidUntil) + 'd')).join(' · '), tab: 'schools', btn: 'Schools' });
   const stuck = sch.filter(x => !onboardSteps(x).every(y => y.ok));
@@ -3175,6 +3346,7 @@ function renderInvoicesTable() {
           <td><div class="row-actions">
             ${i.status !== 'cancelled' && i.balance > 0 ? `<button class="btn btn-accent btn-sm" data-act="pay" data-id="${i.id}">Record payment</button>` : ''}
             ${i.paidAmount > 0 ? `<button class="btn btn-light btn-sm" data-act="pay" data-id="${i.id}">Receipts</button>` : ''}
+            ${i.status !== 'cancelled' && i.balance > 0 ? `<button class="btn btn-light btn-sm" data-act="wa" data-id="${i.id}">💬 WhatsApp</button>` : ''}
             <button class="btn btn-light btn-sm" data-act="print" data-id="${i.id}">Print</button>
             <button class="btn btn-light btn-sm" data-act="edit" data-id="${i.id}">Edit</button>
           </div></td>
@@ -3183,6 +3355,7 @@ function renderInvoicesTable() {
     </table>`;
   wrap.querySelectorAll('[data-act="print"]').forEach(b => b.addEventListener('click', () => printInvoice(b.dataset.id)));
   wrap.querySelectorAll('[data-act="edit"]').forEach(b => b.addEventListener('click', () => openEditInvoiceModal(b.dataset.id)));
+  wrap.querySelectorAll('[data-act="wa"]').forEach(b => b.addEventListener('click', () => { const inv = invoicesCache.find(x => x.id === b.dataset.id); if (inv) window.open(waLink(inv), '_blank', 'noopener'); }));
   wrap.querySelectorAll('[data-act="pay"]').forEach(b => b.addEventListener('click', () => openPaymentsModal(b.dataset.id)));
 }
 $('#fltInvoiceSchool').addEventListener('change', renderInvoicesTable);
