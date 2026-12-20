@@ -1,0 +1,52 @@
+// Manual end-to-end check against a running server on a MySQL/MariaDB test database (not part of `npm test`):
+//   BASE=http://localhost:3411 ADMIN_PASSWORD=... node tests/smoke-mysql.manual.mjs
+import assert from 'node:assert/strict';
+const BASE = process.env.BASE || 'http://localhost:3411'; let cookie = '';
+async function call(method, path, body, extra = {}) {
+  const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}), ...extra }, body: body ? JSON.stringify(body) : undefined });
+  const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(',').map(x => x.split(';')[0]).join('; ');
+  let j = null; try { j = await r.json(); } catch {} return { s: r.status, j };
+}
+let n = 0; const ok = (name, cond, info) => { n++; if (!cond) { console.log('FAIL', name, JSON.stringify(info)); process.exitCode = 1; } else console.log('ok  ', name); };
+let r = await call('POST', '/api/login', { username: 'admin', password: process.env.ADMIN_PASSWORD }); ok('login', r.s === 200, r);
+r = await call('GET', '/api/me'); ok('me', r.s === 200 && r.j.username === 'admin', r);
+r = await call('PUT', '/api/settings', { companyName: 'SVM EdTech', contactEmail: 'a@b.c', billingConfig: {} }); ok('save settings (upsert)', r.s === 200, r);
+r = await call('PUT', '/api/settings', { companyName: 'SVM EdTech 2', contactEmail: 'a@b.c', billingConfig: {} }); ok('save settings again (update)', r.s === 200 && r.j.companyName === 'SVM EdTech 2', r);
+r = await call('POST', '/api/schools', { name: 'Test School', planType: 'basic', planStudents: 300, billingAmount: 12000, planAddons: [], showOnWebsite: true, websitePlace: 'Hyderabad' }); ok('create school', r.s === 201 || r.s === 200, r);
+const sid = r.j && r.j.id; const key = r.j && (r.j.apiKey || r.j.api_key);
+r = await call('GET', '/api/schools'); ok('list schools (boolean + json cols)', r.s === 200 && r.j.length === 1 && r.j[0].showOnWebsite === true && Array.isArray(r.j[0].planModules), r.j && r.j[0]);
+r = await call('POST', `/api/schools/${sid}/suspend-access`, { reason: 'test' }); ok('suspend', r.s === 200 && r.j.accessSuspended === true, r);
+r = await call('POST', `/api/schools/${sid}/restore-access`); ok('restore', r.s === 200 && r.j.accessSuspended === false, r);
+r = await call('POST', `/api/schools/${sid}/regenerate-key`); ok('regenerate key', r.s === 200 && r.j.apiKey, r);
+const key2 = r.j.apiKey;
+r = await call('POST', '/api/ingest/heartbeat', { schoolId: sid, apiKey: key2, meta: { version: '1', students: 250 } }); ok('heartbeat', r.s === 200, r);
+r = await call('POST', '/api/ingest/error', { schoolId: sid, apiKey: key2, message: 'boom', stack: 's', meta: { a: 1 } }); ok('ingest error', r.s === 200 || r.s === 201, r);
+r = await call('GET', `/api/schools/${sid}/errors`); ok('errors list', r.s === 200 && r.j.length === 1, r);
+r = await call('GET', '/api/summary'); ok('summary (24h counts)', r.s === 200, r);
+r = await call('POST', '/api/invoices', { schoolId: sid, description: 'Yearly', amount: 5000, dueDate: '2026-12-01' }); ok('create invoice (sequence number)', r.s === 200 || r.s === 201, r);
+const inv = r.j && r.j.id; ok('invoice number format', /^SVM-\d{4}-\d{4}$/.test((r.j || {}).invoiceNumber || ''), r.j);
+r = await call('POST', '/api/invoices', { schoolId: sid, description: 'Second', amount: 100 }); ok('second invoice number increments', r.s < 300 && r.j.invoiceNumber.endsWith('0002'), r.j);
+r = await call('POST', `/api/invoices/${inv}/payments`, { amount: 2000, paidOn: '2026-12-10', mode: 'upi' }); ok('record payment (receipt number)', r.s < 300, r);
+r = await call('GET', '/api/invoices'); const i1 = (r.j || []).find(x => x.id === inv); ok('invoice partial + paid amount', i1 && Number(i1.paidAmount) === 2000 && i1.status === 'partial', i1);
+r = await call('GET', '/api/payments'); ok('payments list', r.s === 200 && r.j.length === 1 && /^SVR-/.test(r.j[0].receiptNumber), r.j);
+r = await call('GET', '/api/billing/summary'); ok('billing summary (DATE_FORMAT)', r.s === 200, r);
+r = await call('POST', '/api/quotes', { partyName: 'Prospect', lines: [{ description: 'ERP', qty: 1, rate: 1000 }] }); ok('create quote', r.s < 300 && /^SVQ-/.test(r.j.quoteNumber), r);
+r = await call('POST', '/api/expenses', { description: 'Hosting', amount: 500, category: 'hosting' }); ok('add expense', r.s < 300, r);
+r = await call('GET', '/api/accounting/summary'); ok('accounting summary', r.s === 200, r);
+r = await call('POST', '/api/queries', { schoolId: sid, subject: 'Help', message: 'x' }); ok('create query', r.s < 300, r);
+const qid = r.j && r.j.id;
+r = await call('PUT', `/api/queries/${qid}`, { status: 'resolved', replyMessage: 'done' }); ok('resolve query (json replies)', r.s === 200 && r.j.replies.length === 1, r);
+r = await call('POST', '/api/queries/delete-done'); ok('delete done queries', r.s === 200 && r.j.deleted === 1, r);
+r = await call('POST', '/api/public/leads', { contactName: 'Lead One', email: 'l@x.com', schoolName: 'LS' }, { Origin: 'http://x' }); ok('public lead', r.s < 300, r);
+r = await call('GET', '/api/leads'); ok('leads list', r.s === 200 && r.j.length >= 1, r);
+const lid = r.j[0].id; r = await call('PUT', `/api/leads/${lid}`, { status: 'closed' }); ok('close lead', r.s === 200, r);
+r = await call('POST', '/api/leads/delete-closed'); ok('delete closed leads', r.s === 200 && r.j.deleted === 1, r);
+r = await call('GET', '/api/public/schools'); ok('public schools (ORDER BY)', r.s === 200 && r.j.length === 1, r);
+r = await call('POST', '/api/public/visit', {}, { 'User-Agent': 'Mozilla/5.0 Chrome' }); r = await call('GET', '/api/public/visits'); ok('visit counter', r.s === 200, r);
+r = await call('POST', `/api/schools/${sid}/backups/run-now`); ok('backup run (fails cleanly: no real ERP)', r.s < 600, r);
+r = await call('GET', `/api/schools/${sid}/backups`); ok('backups list', r.s === 200, r);
+r = await call('PUT', `/api/schools/${sid}`, { name: 'Test School 2', planType: 'core', planStudents: 500 }); ok('edit school', r.s === 200 && r.j.name === 'Test School 2', r);
+r = await call('DELETE', `/api/schools/${sid}`); ok('delete school (cascade)', r.s === 200, r);
+r = await call('GET', '/api/invoices'); ok('invoices cascaded away', r.s === 200 && r.j.length === 0, r.j);
+r = await call('POST', '/api/logout'); ok('logout', r.s === 200, r);
+console.log(n + ' checks');

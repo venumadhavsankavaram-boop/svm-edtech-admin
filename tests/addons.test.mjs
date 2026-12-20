@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8'), ui = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), bl = fs.readFileSync(new URL('../billing-logic.js', import.meta.url), 'utf8');
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('  ok  ' + name); };
 t('add-ons live in their own column and are added without touching existing data', () => {
-  assert.ok(srv.includes("ADD COLUMN IF NOT EXISTS plan_addons JSONB NOT NULL DEFAULT '[]'"));
+  assert.ok(srv.includes(`'schools', "plan_addons JSON NOT NULL DEFAULT ('[]')"`));
 });
 t('only known add-on names are kept', () => {
   const m = /const PLAN_ADDON_KEYS = (\[[^\]]*\]);\nfunction cleanAddons\(v\) \{[^\n]*\}/.exec(srv); assert.ok(m);

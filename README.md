@@ -1,13 +1,13 @@
 # SVM EdTech Admin
 
 Private dashboard for SVM EdTech: schools, leads, billing, accounting, support queries and the vendor support login.
-Node 22, Express, Neon Postgres (the database stays on Neon; only this app is hosted on GoDaddy).
+Node 22, Express, MySQL (GoDaddy Hosted Database). It used Neon Postgres before; see migration/README.md.
 
 ## Settings (GoDaddy > app > Settings > Secrets, in BOTH Preview and Publish)
 
 | Name | What it is |
 |---|---|
-| DATABASE_URL | The Neon connection string (copy it from the old Render service's Environment page) |
+| DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME | The GoDaddy Hosted Database details (Settings > Hosted Database). Add DB_SSL=true if the app hangs on start |
 | CRON_SECRET | Copy from the old Render service, if it has one |
 | MARKETING_SITE_ORIGIN | https://svmedtech.com,https://www.svmedtech.com (lets the website send enquiries into Leads) |
 | RENDER_API_KEY | Optional. Only for the old Deploys panel on Render-hosted schools |

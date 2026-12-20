@@ -16,7 +16,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { neon } from '@neondatabase/serverless';
+import { sql, addColumnIfMissing, createIndexIfMissing, nextSeq } from './db.js';
 import * as BL from './billing-logic.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -55,7 +55,6 @@ app.use((req, res, next) => {
   next();
 });
 
-const sql = neon(process.env.DATABASE_URL);
 
 // ---------- Render API (deploy history & rollback) ----------
 // Optional — only needed for the Deploys panel on a school's row. Create a
@@ -155,8 +154,10 @@ async function runBackupForSchool(school) {
     DELETE FROM vendor_backups
     WHERE school_id = ${school.id}
       AND id NOT IN (
-        SELECT id FROM vendor_backups WHERE school_id = ${school.id}
-        ORDER BY created_at DESC LIMIT ${BACKUP_RETENTION_PER_SCHOOL}
+        SELECT id FROM (
+          SELECT id FROM vendor_backups WHERE school_id = ${school.id}
+          ORDER BY created_at DESC LIMIT ${BACKUP_RETENTION_PER_SCHOOL}
+        ) keep_recent
       )
   `;
   return { ok: true, id, counts: data.counts, sizeBytes };
@@ -164,41 +165,42 @@ async function runBackupForSchool(school) {
 
 // ---------- Schema ----------
 async function ensureSchema() {
+  await sql`CREATE TABLE IF NOT EXISTS vendor_seq (name VARCHAR(40) PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0)`;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_admins (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       name TEXT,
-      username TEXT UNIQUE NOT NULL,
+      username VARCHAR(191) UNIQUE NOT NULL,
       password TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     )
   `;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_sessions (
-      id TEXT PRIMARY KEY,
-      admin_id TEXT,
+      id VARCHAR(191) PRIMARY KEY,
+      admin_id VARCHAR(191),
       name TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      expires_at TIMESTAMPTZ NOT NULL
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      last_seen_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      expires_at DATETIME(3) NOT NULL
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_sessions_expires_at ON vendor_sessions (expires_at)`;
+  await createIndexIfMissing('idx_vendor_sessions_expires_at', 'vendor_sessions', 'expires_at');
   await sql`
     CREATE TABLE IF NOT EXISTS schools (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       name TEXT NOT NULL,
       erp_url TEXT,
       website_url TEXT,
-      status TEXT NOT NULL DEFAULT 'temporary',
+      status VARCHAR(40) NOT NULL DEFAULT 'temporary',
       notes TEXT,
       api_key TEXT NOT NULL,
       onboarded_date DATE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      last_heartbeat_at TIMESTAMPTZ,
-      last_heartbeat_meta JSONB,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      last_heartbeat_at DATETIME(3),
+      last_heartbeat_meta JSON,
       billing_plan TEXT,
-      billing_amount NUMERIC(12,2),
+      billing_amount DECIMAL(12,2),
       billing_cycle TEXT,
       contact_name TEXT,
       contact_email TEXT,
@@ -207,16 +209,16 @@ async function ensureSchema() {
   `;
   // Columns added after the original CREATE TABLE above — IF NOT EXISTS
   // keeps this a safe no-op against a database that already has them.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS billing_plan TEXT`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS billing_amount NUMERIC(12,2)`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS billing_cycle TEXT`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS contact_name TEXT`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS contact_email TEXT`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS contact_phone TEXT`;
+  await addColumnIfMissing('schools', "billing_plan TEXT");
+  await addColumnIfMissing('schools', "billing_amount DECIMAL(12,2)");
+  await addColumnIfMissing('schools', "billing_cycle TEXT");
+  await addColumnIfMissing('schools', "contact_name TEXT");
+  await addColumnIfMissing('schools', "contact_email TEXT");
+  await addColumnIfMissing('schools', "contact_phone TEXT");
   // The srv-... id of that school's Render web service — lets the dashboard
   // pull deploy history and trigger a rollback via Render's own API. Never
   // used to reach that school's database; deploys and data stay separate.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS render_service_id TEXT`;
+  await addColumnIfMissing('schools', "render_service_id VARCHAR(191)");
   // Groups a main-branch school with its sub-branches (additional physical
   // campuses) for organizing, billing and reporting in this dashboard only —
   // each branch is still its own fully separate ERP deployment + database,
@@ -224,8 +226,8 @@ async function ensureSchema() {
   // deep: a school that already has sub-branches of its own can never itself
   // be set as someone else's sub-branch (enforced in the POST/PUT handlers
   // below, not just here).
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS parent_school_id TEXT REFERENCES schools(id)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_schools_parent_school_id ON schools (parent_school_id)`;
+  await addColumnIfMissing('schools', "parent_school_id VARCHAR(191)");
+  await createIndexIfMissing('idx_schools_parent_school_id', 'schools', 'parent_school_id');
   // What this school is actually paying for — drives the Billing Plan /
   // Billing Amount auto-fill in the Add/Edit School modal, and therefore
   // what "Generate Invoices" bills them, since that reads billing_plan /
@@ -233,96 +235,98 @@ async function ensureSchema() {
   // null if never set); plan_modules is always an array of PLAN_MODULE_KEYS
   // — for the two "all modules" plan types it's implied/informational
   // (every key), for 'erp_selected_modules' it's the actual pick.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_type TEXT`;
+  await addColumnIfMissing('schools', "plan_type TEXT");
   // What kind of institute this is: school, junior_college or degree_college. The ERP reports it with its heartbeat; typing it in
   // (Edit, or Onboard a new school) locks it so a heartbeat never overwrites what you chose.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'school'`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS kind_locked BOOLEAN NOT NULL DEFAULT false`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_students INTEGER`;
+  await addColumnIfMissing('schools', "kind TEXT NOT NULL DEFAULT 'school'");
+  await addColumnIfMissing('schools', "kind_locked BOOLEAN NOT NULL DEFAULT false");
+  await addColumnIfMissing('schools', "plan_students INTEGER");
   // Active students as last reported by the school's own ERP (every heartbeat). students_auto = bill from that count.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS reported_students INTEGER`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS reported_students_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS students_auto BOOLEAN NOT NULL DEFAULT true`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_modules JSONB NOT NULL DEFAULT '[]'`;
+  await addColumnIfMissing('schools', "reported_students INTEGER");
+  await addColumnIfMissing('schools', "reported_students_at DATETIME(3)");
+  await addColumnIfMissing('schools', "students_auto BOOLEAN NOT NULL DEFAULT true");
+  await addColumnIfMissing('schools', "plan_modules JSON NOT NULL DEFAULT ('[]')");
   // Optional add-ons (e.g. Scouts & Guides): extra facilities not part of any plan; kept apart from plan_modules and never billed through it.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_addons JSONB NOT NULL DEFAULT '[]'`;
+  await addColumnIfMissing('schools', "plan_addons JSON NOT NULL DEFAULT ('[]')");
   // A manual, vendor-triggered access cutoff for non-payment — never
   // automatic (see suspend/restore routes below). When true, that school's
   // own ERP (via vendor-reporting.js's heartbeat, which now round-trips
   // this flag) blocks every login except Admin, showing access_suspended_reason
   // if set. Nothing here ever touches that school's actual data.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS access_suspended BOOLEAN NOT NULL DEFAULT false`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS access_suspended_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS access_suspended_reason TEXT`;
+  await addColumnIfMissing('schools', "access_suspended BOOLEAN NOT NULL DEFAULT false");
+  await addColumnIfMissing('schools', "access_suspended_at DATETIME(3)");
+  await addColumnIfMissing('schools', "access_suspended_reason TEXT");
   // "Show on website": opt-in only (default false) — a school appears on the
   // marketing site's scrolling strip only after it has agreed and been ticked.
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS show_on_website BOOLEAN NOT NULL DEFAULT false`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS website_place TEXT`;
+  await addColumnIfMissing('schools', "show_on_website BOOLEAN NOT NULL DEFAULT false");
+  await addColumnIfMissing('schools', "website_place TEXT");
   await sql`
     CREATE TABLE IF NOT EXISTS school_errors (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
       message TEXT,
       stack TEXT,
-      meta JSONB,
-      occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      meta JSON,
+      occurred_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_school_errors_school_id ON school_errors (school_id, occurred_at DESC)`;
+  await createIndexIfMissing('idx_school_errors_school_id', 'school_errors', 'school_id, occurred_at');
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_invoices (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
       description TEXT,
-      amount NUMERIC(12,2) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
       currency TEXT NOT NULL DEFAULT 'INR',
-      status TEXT NOT NULL DEFAULT 'pending',
+      status VARCHAR(40) NOT NULL DEFAULT 'pending',
       due_date DATE,
-      paid_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      notes TEXT
+      paid_at DATETIME(3),
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      notes TEXT,
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_invoices_school_id ON vendor_invoices (school_id, created_at DESC)`;
+  await createIndexIfMissing('idx_vendor_invoices_school_id', 'vendor_invoices', 'school_id, created_at');
   // Sequential, human-readable invoice numbers (SVM-<year>-<0001>) — always
   // increasing, never reused even if an invoice is later deleted.
-  await sql`CREATE SEQUENCE IF NOT EXISTS vendor_invoice_seq START 1`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS invoice_number TEXT`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS billing_period TEXT`;
+  await addColumnIfMissing('vendor_invoices', "invoice_number TEXT");
+  await addColumnIfMissing('vendor_invoices', "billing_period TEXT");
   // 'manual' = you added it by hand; 'generated' = created by the "Generate
   // Invoices" action, one per school per billing_period.
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual'`;
+  await addColumnIfMissing('vendor_invoices', "source TEXT NOT NULL DEFAULT 'manual'");
   // GST is off by default (SVM EdTech isn't registered yet) but every
   // invoice keeps its own gst_rate/gst_amount at the time it was raised, so
   // switching GST on later never rewrites older invoices' totals.
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS gst_applicable BOOLEAN NOT NULL DEFAULT false`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS gstin TEXT`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5,2)`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS gst_amount NUMERIC(12,2) NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS total_amount NUMERIC(12,2)`;
+  await addColumnIfMissing('vendor_invoices', "gst_applicable BOOLEAN NOT NULL DEFAULT false");
+  await addColumnIfMissing('vendor_invoices', "gstin TEXT");
+  await addColumnIfMissing('vendor_invoices', "gst_rate DECIMAL(5,2)");
+  await addColumnIfMissing('vendor_invoices', "gst_amount DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumnIfMissing('vendor_invoices', "total_amount DECIMAL(12,2)");
   // Backfill total_amount for any invoice created before this column existed
   // (GST wasn't a thing yet, so their total is simply their amount).
   await sql`UPDATE vendor_invoices SET total_amount = amount WHERE total_amount IS NULL`;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_queries (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
       subject TEXT NOT NULL,
       message TEXT,
       priority TEXT NOT NULL DEFAULT 'normal',
-      status TEXT NOT NULL DEFAULT 'open',
+      status VARCHAR(40) NOT NULL DEFAULT 'open',
       source TEXT NOT NULL DEFAULT 'manual',
-      replies JSONB NOT NULL DEFAULT '[]',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      resolved_at TIMESTAMPTZ
+      replies JSON NOT NULL DEFAULT ('[]'),
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      resolved_at DATETIME(3),
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_queries_school_id ON vendor_queries (school_id, created_at DESC)`;
+  await createIndexIfMissing('idx_vendor_queries_school_id', 'vendor_queries', 'school_id, created_at');
   // 'support' (a school reporting a problem) vs 'customization' (a school
   // asking for a change) — same table, same status pipeline, just tagged so
   // the Support tab can filter one from the other.
-  await sql`ALTER TABLE vendor_queries ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'support'`;
+  await addColumnIfMissing('vendor_queries', "type TEXT NOT NULL DEFAULT 'support'");
   // Demo requests / general enquiries from the public SVM EdTech marketing
   // site (see /api/public/leads below) — deliberately a separate table from
   // vendor_queries: a query always belongs to an already-onboarded school
@@ -330,48 +334,50 @@ async function ensureSchema() {
   // doesn't exist in `schools` yet, so there's nothing to foreign-key to.
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_leads (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       school_name TEXT,
       contact_name TEXT NOT NULL,
       email TEXT,
       phone TEXT,
       message TEXT,
-      status TEXT NOT NULL DEFAULT 'new',
+      status VARCHAR(40) NOT NULL DEFAULT 'new',
       source TEXT NOT NULL DEFAULT 'website',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_leads_status ON vendor_leads (status, created_at DESC)`;
-  await sql`ALTER TABLE vendor_leads ADD COLUMN IF NOT EXISTS kind TEXT`;   // school / junior_college / degree_college
+  await createIndexIfMissing('idx_vendor_leads_status', 'vendor_leads', 'status, created_at');
+  await addColumnIfMissing('vendor_leads', "kind TEXT");   // school / junior_college / degree_college
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_support_logins (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
-      admin_id TEXT,
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
+      admin_id VARCHAR(191),
       admin_name TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      expires_at TIMESTAMPTZ NOT NULL
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      expires_at DATETIME(3) NOT NULL,
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_support_logins_school_id ON vendor_support_logins (school_id, created_at DESC)`;
+  await createIndexIfMissing('idx_vendor_support_logins_school_id', 'vendor_support_logins', 'school_id, created_at');
   // Every rollback triggered from here — which deploy, whose commit, who
   // pulled the trigger — kept for the same accountability reason as
   // vendor_support_logins above. This never touches the school's own
   // database; it's a record of a Render API call, nothing more.
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_deploy_actions (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
       action TEXT NOT NULL,
       target_commit TEXT,
       target_message TEXT,
-      admin_id TEXT,
+      admin_id VARCHAR(191),
       admin_name TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_deploy_actions_school_id ON vendor_deploy_actions (school_id, created_at DESC)`;
+  await createIndexIfMissing('idx_vendor_deploy_actions_school_id', 'vendor_deploy_actions', 'school_id, created_at');
   // Every "Reset School Data" hard wipe — see POST /api/schools/:id/wipe-data
   // below. This dashboard never stores the wiped data itself (only that
   // school's own ERP has it, and only until the moment it's deleted), so
@@ -380,15 +386,16 @@ async function ensureSchema() {
   // deliberately no PII, just counts.
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_wipe_actions (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
-      admin_id TEXT,
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
+      admin_id VARCHAR(191),
       admin_name TEXT,
-      counts JSONB NOT NULL DEFAULT '{}'::jsonb,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      counts JSON NOT NULL DEFAULT ('{}'),
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_wipe_actions_school_id ON vendor_wipe_actions (school_id, created_at DESC)`;
+  await createIndexIfMissing('idx_vendor_wipe_actions_school_id', 'vendor_wipe_actions', 'school_id, created_at');
   // A daily snapshot of every school's data (same content a hard-wipe backs
   // up — see WIPE_TABLES in that school's own server.js), taken by an
   // external Render Cron Job hitting POST /api/cron/run-backups below, plus
@@ -400,113 +407,117 @@ async function ensureSchema() {
   // stays bounded instead of growing forever.
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_backups (
-      id TEXT PRIMARY KEY,
-      school_id TEXT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      id VARCHAR(191) PRIMARY KEY,
+      school_id VARCHAR(191) NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       ok BOOLEAN NOT NULL DEFAULT true,
       error TEXT,
-      counts JSONB NOT NULL DEFAULT '{}'::jsonb,
+      counts JSON NOT NULL DEFAULT ('{}'),
       size_bytes INTEGER NOT NULL DEFAULT 0,
-      backup_data JSONB
+      backup_data JSON,
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_backups_school_id ON vendor_backups (school_id, created_at DESC)`;
+  await createIndexIfMissing('idx_vendor_backups_school_id', 'vendor_backups', 'school_id, created_at');
   // SVM EdTech's own running costs (hosting, domains, tools, etc.) — kept
   // here so the Accounting tab can show a real net cash position, not just
   // what schools owe you.
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_expenses (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       description TEXT NOT NULL,
       category TEXT,
-      amount NUMERIC(12,2) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
       currency TEXT NOT NULL DEFAULT 'INR',
-      expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      expense_date DATE NOT NULL DEFAULT (CURRENT_DATE),
       notes TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_expenses_date ON vendor_expenses (expense_date DESC)`;
+  await createIndexIfMissing('idx_vendor_expenses_date', 'vendor_expenses', 'expense_date');
   // SVM EdTech's own public-facing business contact details — a single row,
   // edited from Account → Business Contact. This is the source of truth
   // Venu updates; the public marketing site is a separate static page and
   // has to be told about changes separately, it doesn't read this live.
   // Marketing-site visitor counter: one row per day, nothing about the visitor is stored.
-  await sql`CREATE TABLE IF NOT EXISTS site_visits (day TEXT PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0)`;
+  await sql`
+    CREATE TABLE IF NOT EXISTS site_visits (day VARCHAR(20) PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0)
+  `;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_settings (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       contact_email TEXT,
       contact_phone TEXT,
       contact_whatsapp TEXT,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     )
   `;
   // Default Billing Amount the Add/Edit School modal fills in when a school
   // is put on one of the two "all modules" plans (see PLAN_TYPES below).
   // 'erp_selected_modules' has no default here — a custom module mix is
   // priced by hand each time, same as before this feature existed.
-  await sql`ALTER TABLE vendor_settings ADD COLUMN IF NOT EXISTS default_price_erp_all_modules NUMERIC(12,2)`;
-  await sql`ALTER TABLE vendor_settings ADD COLUMN IF NOT EXISTS default_price_erp_all_modules_website NUMERIC(12,2)`;
+  await addColumnIfMissing('vendor_settings', "default_price_erp_all_modules DECIMAL(12,2)");
+  await addColumnIfMissing('vendor_settings', "default_price_erp_all_modules_website DECIMAL(12,2)");
   // Printed on every invoice: who is billing, and how to pay.
-  await sql`ALTER TABLE vendor_settings ADD COLUMN IF NOT EXISTS company_name TEXT`;
-  await sql`ALTER TABLE vendor_settings ADD COLUMN IF NOT EXISTS company_address TEXT`;
-  await sql`ALTER TABLE vendor_settings ADD COLUMN IF NOT EXISTS payment_details TEXT`;
+  await addColumnIfMissing('vendor_settings', "company_name TEXT");
+  await addColumnIfMissing('vendor_settings', "company_address TEXT");
+  await addColumnIfMissing('vendor_settings', "payment_details TEXT");
   // ----- Billing suite: price list, quotations, line-item invoices, payments + receipts -----
-  await sql`ALTER TABLE vendor_settings ADD COLUMN IF NOT EXISTS billing_config JSONB`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS plan_valid_until DATE`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS billing_address TEXT`;
-  await sql`ALTER TABLE schools ADD COLUMN IF NOT EXISTS school_gstin TEXT`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS lines JSONB`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS subtotal NUMERIC(12,2)`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS discount NUMERIC(12,2) NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS term_start DATE`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS term_end DATE`;
-  await sql`ALTER TABLE vendor_invoices ADD COLUMN IF NOT EXISTS quote_id TEXT`;
+  await addColumnIfMissing('vendor_settings', "billing_config JSON");
+  await addColumnIfMissing('schools', "plan_valid_until DATE");
+  await addColumnIfMissing('schools', "billing_address TEXT");
+  await addColumnIfMissing('schools', "school_gstin TEXT");
+  await addColumnIfMissing('vendor_invoices', "`lines` JSON");
+  await addColumnIfMissing('vendor_invoices', "subtotal DECIMAL(12,2)");
+  await addColumnIfMissing('vendor_invoices', "discount DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumnIfMissing('vendor_invoices', "paid_amount DECIMAL(12,2) NOT NULL DEFAULT 0");
+  await addColumnIfMissing('vendor_invoices', "term_start DATE");
+  await addColumnIfMissing('vendor_invoices', "term_end DATE");
+  await addColumnIfMissing('vendor_invoices', "quote_id VARCHAR(191)");
   await sql`UPDATE vendor_invoices SET subtotal = amount WHERE subtotal IS NULL`;
-  await sql`CREATE SEQUENCE IF NOT EXISTS vendor_quote_seq START 1`;
-  await sql`CREATE SEQUENCE IF NOT EXISTS vendor_receipt_seq START 1`;
+
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_quotes (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       quote_number TEXT,
-      school_id TEXT REFERENCES schools(id) ON DELETE SET NULL,
+      school_id VARCHAR(191),
       party_name TEXT, party_contact TEXT, party_phone TEXT, party_email TEXT, party_address TEXT,
-      plan_type TEXT, plan_modules JSONB,
-      lines JSONB, subtotal NUMERIC(12,2) NOT NULL DEFAULT 0, discount NUMERIC(12,2) NOT NULL DEFAULT 0,
-      gst_applicable BOOLEAN NOT NULL DEFAULT false, gst_rate NUMERIC(5,2), gst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
-      total_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'draft', valid_until DATE, notes TEXT, converted_invoice_id TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      plan_type TEXT, plan_modules JSON,
+      \`lines\` JSON, subtotal DECIMAL(12,2) NOT NULL DEFAULT 0, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      gst_applicable BOOLEAN NOT NULL DEFAULT false, gst_rate DECIMAL(5,2), gst_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      status VARCHAR(40) NOT NULL DEFAULT 'draft', valid_until DATE, notes TEXT, converted_invoice_id VARCHAR(191),
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE SET NULL
     )
   `;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_payments (
-      id TEXT PRIMARY KEY,
+      id VARCHAR(191) PRIMARY KEY,
       receipt_number TEXT,
-      invoice_id TEXT NOT NULL REFERENCES vendor_invoices(id) ON DELETE CASCADE,
-      school_id TEXT,
-      amount NUMERIC(12,2) NOT NULL,
+      invoice_id VARCHAR(191) NOT NULL,
+      school_id VARCHAR(191),
+      amount DECIMAL(12,2) NOT NULL,
       paid_on DATE NOT NULL,
       mode TEXT NOT NULL DEFAULT 'other',
       reference TEXT, notes TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      FOREIGN KEY (invoice_id) REFERENCES vendor_invoices(id) ON DELETE CASCADE
     )
   `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_vendor_payments_invoice ON vendor_payments (invoice_id)`;
+  await createIndexIfMissing('idx_vendor_payments_invoice', 'vendor_payments', 'invoice_id');
   // Invoices marked paid before receipts existed get one payment each, so every rupee has a receipt.
   // Invoices made before numbering existed get the next numbers (oldest first) so every bill has a unique number.
   const unnumbered = await sql`SELECT id, created_at FROM vendor_invoices WHERE invoice_number IS NULL ORDER BY created_at`;
   for (const r of unnumbered) {
-    const n = Number((await sql`SELECT nextval('vendor_invoice_seq') AS n`)[0].n);
+    const n = Number(([{ n: await nextSeq('invoice') }])[0].n);
     await sql`UPDATE vendor_invoices SET invoice_number = ${'SVM-' + new Date(r.created_at).getFullYear() + '-' + String(n).padStart(4, '0')} WHERE id = ${r.id}`;
   }
   const legacyPaid = await sql`
     SELECT i.id, i.school_id, COALESCE(i.total_amount, i.amount) AS total, i.paid_at FROM vendor_invoices i
     WHERE i.status = 'paid' AND NOT EXISTS (SELECT 1 FROM vendor_payments p WHERE p.invoice_id = i.id)`;
   for (const r of legacyPaid) {
-    const n = Number((await sql`SELECT nextval('vendor_receipt_seq') AS n`)[0].n);
+    const n = Number(([{ n: await nextSeq('receipt') }])[0].n);
     const when = r.paid_at ? new Date(r.paid_at) : new Date();
     await sql`INSERT INTO vendor_payments (id, receipt_number, invoice_id, school_id, amount, paid_on, mode, notes)
       VALUES (${'pay_' + crypto.randomBytes(8).toString('hex')}, ${'SVR-' + when.getFullYear() + '-' + String(n).padStart(4, '0')}, ${r.id}, ${r.school_id}, ${r.total}, ${when.toISOString().slice(0, 10)}, 'other', 'Recorded from the earlier "Mark Paid"')`;
@@ -649,7 +660,7 @@ app.use(async (req, res, next) => {
       return res.status(401).json({ error: 'Session expired. Please log in again.' });
     }
     const newExpires = new Date(Math.min(now + SESSION_IDLE_MS, createdAt + SESSION_ABSOLUTE_MAX_MS));
-    sql`UPDATE vendor_sessions SET expires_at = ${newExpires.toISOString()}, last_seen_at = now() WHERE id = ${idHash}`.catch(() => {});
+    sql`UPDATE vendor_sessions SET expires_at = ${newExpires.toISOString()}, last_seen_at = NOW(3) WHERE id = ${idHash}`.catch(() => {});
     req.authAdmin = { id: session.admin_id, name: session.name };
     next();
   } catch (err) {
@@ -671,7 +682,7 @@ function checkLoginRateLimit(key) {
   const rec = loginAttempts.get(key);
   if (!rec) return null;
   if (rec.blockedUntil && Date.now() < rec.blockedUntil) {
-    return Math.ceil((rec.blockedUntil - Date.now()) / 1000);
+    return Math.ceil((rec.blockedUntil - Date.NOW(3)) / 1000);
   }
   if (rec.blockedUntil && Date.now() >= rec.blockedUntil) loginAttempts.delete(key);
   return null;
@@ -827,8 +838,8 @@ app.put('/api/settings', async (req, res) => {
     const priceAllWebsite = defaultPriceErpAllModulesWebsite != null && defaultPriceErpAllModulesWebsite !== '' ? Number(defaultPriceErpAllModulesWebsite) : null;
     await sql`
       INSERT INTO vendor_settings (id, contact_email, contact_phone, contact_whatsapp, default_price_erp_all_modules, default_price_erp_all_modules_website, company_name, company_address, payment_details, billing_config, updated_at)
-      VALUES ('default', ${contactEmail || null}, ${contactPhone || null}, ${contactWhatsapp || null}, ${priceAll}, ${priceAllWebsite}, ${companyName || null}, ${companyAddress || null}, ${paymentDetails || null}, ${cleanedCfg}::jsonb, now())
-      ON CONFLICT (id) DO UPDATE SET
+      VALUES ('default', ${contactEmail || null}, ${contactPhone || null}, ${contactWhatsapp || null}, ${priceAll}, ${priceAllWebsite}, ${companyName || null}, ${companyAddress || null}, ${paymentDetails || null}, ${cleanedCfg}::jsonb, NOW(3))
+      ON DUPLICATE KEY UPDATE
         contact_email = ${contactEmail || null},
         contact_phone = ${contactPhone || null},
         contact_whatsapp = ${contactWhatsapp || null},
@@ -837,8 +848,8 @@ app.put('/api/settings', async (req, res) => {
         company_name = ${companyName || null},
         company_address = ${companyAddress || null},
         payment_details = ${paymentDetails || null},
-        billing_config = ${cleanedCfg}::jsonb,
-        updated_at = now()
+        billing_config = ${cleanedCfg},
+        updated_at = NOW(3)
     `;
     const rows = await sql`SELECT * FROM vendor_settings WHERE id = 'default'`;
     return res.status(200).json(shapeSettings(rows[0]));
@@ -957,7 +968,7 @@ app.get('/api/schools', async (req, res) => {
     const schools = await sql`SELECT * FROM schools ORDER BY created_at DESC`;
     const errorCounts = await sql`
       SELECT school_id, COUNT(*)::int AS cnt FROM school_errors
-      WHERE occurred_at > now() - interval '24 hours'
+      WHERE occurred_at > UTC_TIMESTAMP() - INTERVAL 24 HOUR
       GROUP BY school_id
     `;
     const countMap = Object.fromEntries(errorCounts.map(r => [r.school_id, r.cnt]));
@@ -1064,7 +1075,7 @@ app.put('/api/schools/:id', async (req, res) => {
       WHERE id = ${id}
     `;
     const rows = await sql`SELECT * FROM schools WHERE id = ${id}`;
-    const errRows = await sql`SELECT COUNT(*)::int AS cnt FROM school_errors WHERE school_id = ${id} AND occurred_at > now() - interval '24 hours'`;
+    const errRows = await sql`SELECT COUNT(*)::int AS cnt FROM school_errors WHERE school_id = ${id} AND occurred_at > UTC_TIMESTAMP() - INTERVAL 24 HOUR`;
     return res.status(200).json(shapeSchool(rows[0], errRows[0].cnt));
   } catch (err) {
     console.error('update school error:', err);
@@ -1095,10 +1106,11 @@ app.delete('/api/schools/:id', async (req, res) => {
 app.post('/api/schools/:id/suspend-access', async (req, res) => {
   try {
     const { reason } = req.body || {};
-    const rows = await sql`
-      UPDATE schools SET access_suspended = true, access_suspended_at = now(), access_suspended_reason = ${reason ? String(reason).trim().slice(0, 500) : null}
-      WHERE id = ${req.params.id} RETURNING *
+    await sql`
+      UPDATE schools SET access_suspended = true, access_suspended_at = NOW(3), access_suspended_reason = ${reason ? String(reason).trim().slice(0, 500) : null}
+      WHERE id = ${req.params.id}
     `;
+    const rows = await sql`SELECT * FROM schools WHERE id = ${req.params.id}`;
     if (!rows.length) return res.status(404).json({ error: 'School not found.' });
     return res.status(200).json(shapeSchool(rows[0], 0));
   } catch (err) {
@@ -1109,10 +1121,11 @@ app.post('/api/schools/:id/suspend-access', async (req, res) => {
 
 app.post('/api/schools/:id/restore-access', async (req, res) => {
   try {
-    const rows = await sql`
+    await sql`
       UPDATE schools SET access_suspended = false, access_suspended_at = null, access_suspended_reason = null
-      WHERE id = ${req.params.id} RETURNING *
+      WHERE id = ${req.params.id}
     `;
+    const rows = await sql`SELECT * FROM schools WHERE id = ${req.params.id}`;
     if (!rows.length) return res.status(404).json({ error: 'School not found.' });
     return res.status(200).json(shapeSchool(rows[0], 0));
   } catch (err) {
@@ -1124,7 +1137,8 @@ app.post('/api/schools/:id/restore-access', async (req, res) => {
 app.post('/api/schools/:id/regenerate-key', async (req, res) => {
   try {
     const apiKey = crypto.randomBytes(24).toString('base64url');
-    const rows = await sql`UPDATE schools SET api_key = ${apiKey} WHERE id = ${req.params.id} RETURNING *`;
+    await sql`UPDATE schools SET api_key = ${apiKey} WHERE id = ${req.params.id}`;
+    const rows = await sql`SELECT id FROM schools WHERE id = ${req.params.id}`;
     if (!rows.length) return res.status(404).json({ error: 'School not found.' });
     return res.status(200).json({ apiKey });
   } catch (err) {
@@ -1156,7 +1170,7 @@ app.get('/api/summary', async (req, res) => {
     const temporary = schools.filter(s => s.status === 'temporary').length;
     const permanent = schools.filter(s => s.status === 'permanent').length;
     const online = schools.filter(s => heartbeatStatus(s.last_heartbeat_at) === 'online').length;
-    const errRows = await sql`SELECT COUNT(*)::int AS cnt FROM school_errors WHERE occurred_at > now() - interval '24 hours'`;
+    const errRows = await sql`SELECT COUNT(*)::int AS cnt FROM school_errors WHERE occurred_at > UTC_TIMESTAMP() - INTERVAL 24 HOUR`;
     const openQueryRows = await sql`SELECT COUNT(*)::int AS cnt FROM vendor_queries WHERE status IN ('open', 'in_progress')`;
     const newLeadRows = await sql`SELECT COUNT(*)::int AS cnt FROM vendor_leads WHERE status = 'new'`;
     return res.status(200).json({
@@ -1314,9 +1328,7 @@ function shapeQuote(row) {
 
 // Next sequential numbers, e.g. SVM-2026-0001 / SVQ-2026-0001 / SVR-2026-0001. Each has its own counter.
 async function nextNumber(prefix, seq) {
-  const rows = seq === 'invoice' ? await sql`SELECT nextval('vendor_invoice_seq') AS n`
-    : seq === 'quote' ? await sql`SELECT nextval('vendor_quote_seq') AS n`
-    : await sql`SELECT nextval('vendor_receipt_seq') AS n`;
+  const rows = [{ n: await nextSeq(seq === 'invoice' ? 'invoice' : seq === 'quote' ? 'quote' : 'receipt') }];
   return `${prefix}-${istToday().slice(0, 4)}-${padSeq(Number(rows[0].n))}`;
 }
 const nextInvoiceNumber = () => nextNumber('SVM', 'invoice');
@@ -1408,7 +1420,7 @@ async function insertInvoice({ school, description, fig, dueDate, notes, source,
   await sql`
     INSERT INTO vendor_invoices
       (id, invoice_number, school_id, description, amount, currency, status, due_date, notes, source, billing_period,
-       gst_applicable, gstin, gst_rate, gst_amount, total_amount, lines, subtotal, discount, paid_amount, term_start, term_end, quote_id)
+       gst_applicable, gstin, gst_rate, gst_amount, total_amount, \`lines\`, subtotal, discount, paid_amount, term_start, term_end, quote_id)
     VALUES
       (${id}, ${invoiceNumber}, ${school.id}, ${description || null}, ${t.taxable}, 'INR', 'pending', ${dueDate || null}, ${notes || null}, ${source}, ${billingPeriod || null},
        ${fig.gstApplicable}, ${gstin || school.school_gstin || null}, ${fig.gstRate}, ${t.gstAmount}, ${t.total}, ${JSON.stringify(fig.lines)}, ${t.subtotal}, ${t.discount}, 0, ${termStart || null}, ${termEnd || null}, ${quoteId || null})
@@ -1478,7 +1490,7 @@ app.put('/api/invoices/:id', async (req, res) => {
         gst_rate = ${fig.gstRate},
         gst_amount = ${fig.totals.gstAmount},
         total_amount = ${fig.totals.total},
-        lines = ${JSON.stringify(fig.lines)},
+        \`lines\` = ${JSON.stringify(fig.lines)},
         subtotal = ${fig.totals.subtotal},
         discount = ${fig.totals.discount},
         term_start = ${hasTerm ? (termStart || termFor(fig.lines, {}, school.plan_valid_until).termStart) : null},
@@ -1674,7 +1686,7 @@ app.post('/api/quotes', async (req, res) => {
     const quoteNumber = await nextNumber('SVQ', 'quote');
     await sql`
       INSERT INTO vendor_quotes (id, quote_number, school_id, party_name, party_contact, party_phone, party_email, party_address,
-        plan_type, plan_modules, lines, subtotal, discount, gst_applicable, gst_rate, gst_amount, total_amount, status, valid_until, notes)
+        plan_type, plan_modules, \`lines\`, subtotal, discount, gst_applicable, gst_rate, gst_amount, total_amount, status, valid_until, notes)
       VALUES (${id}, ${quoteNumber}, ${party.schoolId}, ${party.partyName}, ${party.partyContact}, ${party.partyPhone}, ${party.partyEmail}, ${party.partyAddress},
         ${BL.PLAN_TYPES.includes(planType) ? planType : null}, ${JSON.stringify(Array.isArray(planModules) ? planModules : [])}, ${JSON.stringify(fig.lines)}, ${t.subtotal}, ${t.discount},
         ${fig.gstApplicable}, ${fig.gstRate}, ${t.gstAmount}, ${t.total}, 'draft', ${validUntil}, ${b.notes ? String(b.notes).slice(0, 1000) : null})
@@ -1707,12 +1719,12 @@ app.put('/api/quotes/:id', async (req, res) => {
       UPDATE vendor_quotes SET
         school_id = ${party.schoolId}, party_name = ${party.partyName || cur.party_name}, party_contact = ${party.partyContact}, party_phone = ${party.partyPhone},
         party_email = ${party.partyEmail}, party_address = ${party.partyAddress},
-        lines = ${JSON.stringify(fig.lines)}, subtotal = ${t.subtotal}, discount = ${t.discount},
+        \`lines\` = ${JSON.stringify(fig.lines)}, subtotal = ${t.subtotal}, discount = ${t.discount},
         gst_applicable = ${fig.gstApplicable}, gst_rate = ${fig.gstRate}, gst_amount = ${t.gstAmount}, total_amount = ${t.total},
         status = ${b.status !== undefined ? b.status : cur.status},
         valid_until = ${b.validUntil !== undefined ? (b.validUntil && isDay(b.validUntil) ? b.validUntil : cur.valid_until) : cur.valid_until},
         notes = ${b.notes !== undefined ? (b.notes ? String(b.notes).slice(0, 1000) : null) : cur.notes},
-        updated_at = now()
+        updated_at = NOW(3)
       WHERE id = ${req.params.id}
     `;
     return res.status(200).json(shapeQuote((await sql`SELECT * FROM vendor_quotes WHERE id = ${req.params.id}`)[0]));
@@ -1751,7 +1763,7 @@ app.post('/api/quotes/:id/convert', async (req, res) => {
       school, description: 'As per quotation ' + q.quote_number, fig, dueDate: BL.addDays(istToday(), cfg.dueDays),
       notes: q.notes, source: 'quotation', termStart, termEnd, quoteId: q.id,
     });
-    await sql`UPDATE vendor_quotes SET status = 'accepted', school_id = ${schoolId}, converted_invoice_id = ${id}, updated_at = now() WHERE id = ${q.id}`;
+    await sql`UPDATE vendor_quotes SET status = 'accepted', school_id = ${schoolId}, converted_invoice_id = ${id}, updated_at = NOW(3) WHERE id = ${q.id}`;
     return res.status(201).json(shapeInvoice((await sql`SELECT * FROM vendor_invoices WHERE id = ${id}`)[0]));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
@@ -1835,7 +1847,7 @@ app.get('/api/billing/summary', async (req, res) => {
       if (r.due_date && dayStr(r.due_date) < today) { overdueTotal += bal; overdueCount++; }
     }
     const month = today.slice(0, 7);
-    const pay = await sql`SELECT COALESCE(SUM(amount), 0) AS s FROM vendor_payments WHERE to_char(paid_on, 'YYYY-MM') = ${month}`;
+    const pay = await sql`SELECT COALESCE(SUM(amount), 0) AS s FROM vendor_payments WHERE DATE_FORMAT(paid_on, '%Y-%m') = ${month}`;
     const count = await sql`SELECT COUNT(*)::int AS n FROM vendor_invoices`;
     return res.status(200).json({
       outstandingTotal: BL.r2(outstandingTotal), overdueTotal: BL.r2(overdueTotal), overdueCount, collectedThisMonth: BL.r2(pay[0].s), invoiceCount: count[0].n,
@@ -2072,7 +2084,7 @@ app.put('/api/queries/:id', async (req, res) => {
         priority = ${priority != null ? priority : cur.priority},
         type = ${type === 'support' || type === 'customization' ? type : cur.type},
         replies = ${JSON.stringify(replies)},
-        updated_at = now(),
+        updated_at = NOW(3),
         resolved_at = ${resolvedAt}
       WHERE id = ${id}
     `;
@@ -2087,7 +2099,8 @@ app.put('/api/queries/:id', async (req, res) => {
 // Clear every support query already Resolved or Closed in one go.
 app.post('/api/queries/delete-done', async (req, res) => {
   try {
-    const rows = await sql`DELETE FROM vendor_queries WHERE status IN ('resolved', 'closed') RETURNING id`;
+    const rows = await sql`SELECT id FROM vendor_queries WHERE status IN ('resolved', 'closed')`;
+    await sql`DELETE FROM vendor_queries WHERE status IN ('resolved', 'closed')`;
     return res.status(200).json({ ok: true, deleted: rows.length });
   } catch (err) {
     console.error('clear done queries error:', err);
@@ -2158,7 +2171,7 @@ app.get('/api/public/schools', async (req, res) => {
     const rows = await sql`
       SELECT name, website_place, website_url FROM schools
       WHERE show_on_website = true AND access_suspended = false
-      ORDER BY onboarded_date ASC NULLS LAST, created_at ASC
+      ORDER BY onboarded_date IS NULL, onboarded_date ASC, created_at ASC
     `;
     res.set('Cache-Control', 'public, max-age=300');
     return res.status(200).json(rows.map(r => {
@@ -2199,7 +2212,7 @@ app.post('/api/public/visit', async (req, res) => {
     hits.push(now); visitHits.set(ip, hits);
     if (visitHits.size > 5000) visitHits.clear();
     const day = new Date(now + 19800000).toISOString().slice(0, 10);   // India date
-    await sql`INSERT INTO site_visits (day, n) VALUES (${day}, 1) ON CONFLICT (day) DO UPDATE SET n = site_visits.n + 1`;
+    await sql`INSERT INTO site_visits (day, n) VALUES (${day}, 1) ON DUPLICATE KEY UPDATE n = n + 1`;
     return res.json(visitReply(await siteVisitTotal()));
   } catch (err) { return res.json({ show: false }); }
 });
@@ -2262,7 +2275,7 @@ app.put('/api/leads/:id', async (req, res) => {
     const validStatuses = ['new', 'contacted', 'closed'];
     const finalStatus = validStatuses.includes(status) ? status : existing[0].status;
     const finalKind = kind !== undefined ? cleanKind(kind) : existing[0].kind;   // retag a lead: school / junior college / degree college
-    await sql`UPDATE vendor_leads SET status = ${finalStatus}, kind = ${finalKind}, updated_at = now() WHERE id = ${id}`;
+    await sql`UPDATE vendor_leads SET status = ${finalStatus}, kind = ${finalKind}, updated_at = NOW(3) WHERE id = ${id}`;
     const rows = await sql`SELECT * FROM vendor_leads WHERE id = ${id}`;
     return res.status(200).json(shapeLead(rows[0]));
   } catch (err) {
@@ -2274,7 +2287,8 @@ app.put('/api/leads/:id', async (req, res) => {
 // Clear every lead already marked Closed (attended) in one go, so the list doesn't pile up.
 app.post('/api/leads/delete-closed', async (req, res) => {
   try {
-    const rows = await sql`DELETE FROM vendor_leads WHERE status = 'closed' RETURNING id`;
+    const rows = await sql`SELECT id FROM vendor_leads WHERE status = 'closed'`;
+    await sql`DELETE FROM vendor_leads WHERE status = 'closed'`;
     return res.status(200).json({ ok: true, deleted: rows.length });
   } catch (err) {
     console.error('clear closed leads error:', err);
@@ -2663,7 +2677,7 @@ app.post('/api/ingest/heartbeat', async (req, res) => {
     if (!school) return;
     const { meta } = req.body || {};
     await sql`
-      UPDATE schools SET last_heartbeat_at = now(), last_heartbeat_meta = ${meta ? JSON.stringify(meta) : null}
+      UPDATE schools SET last_heartbeat_at = NOW(3), last_heartbeat_meta = ${meta ? JSON.stringify(meta) : null}
       WHERE id = ${school.id}
     `;
     // The ERP also says what kind of institute it is. A kind you chose yourself (kind_locked) is never overwritten.
@@ -2672,7 +2686,7 @@ app.post('/api/ingest/heartbeat', async (req, res) => {
     // The school's ERP reports how many students are active right now; billing reads it from here.
     const reported = meta && meta.activeStudents != null ? parseInt(meta.activeStudents, 10) : NaN;
     if (!isNaN(reported) && reported >= 0 && reported <= 100000) {
-      await sql`UPDATE schools SET reported_students = ${reported}, reported_students_at = now() WHERE id = ${school.id}`;
+      await sql`UPDATE schools SET reported_students = ${reported}, reported_students_at = NOW(3) WHERE id = ${school.id}`;
     }
     // Piggybacks the access-suspension flag — and, likewise, this school's
     // current Plan/Modules selection — on the heartbeat that's already on a
@@ -2711,7 +2725,7 @@ app.post('/api/ingest/demo-lead', async (req, res) => {
     const leadKind = cleanKind(b.kind) || cleanKind(school.kind) || 'school';
     const found = await sql`SELECT id FROM vendor_leads WHERE source = 'demo' AND RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = ${tail} LIMIT 1`;
     if (found.length) {
-      await sql`UPDATE vendor_leads SET message = ${message}, kind = ${leadKind}, updated_at = now() WHERE id = ${found[0].id}`;
+      await sql`UPDATE vendor_leads SET message = ${message}, kind = ${leadKind}, updated_at = NOW(3) WHERE id = ${found[0].id}`;
       return res.status(200).json({ ok: true, repeat: true });
     }
     const id = 'lead_' + crypto.randomBytes(8).toString('hex');
