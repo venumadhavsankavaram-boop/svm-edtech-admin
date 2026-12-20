@@ -3895,7 +3895,7 @@ const OB_KIND_INFO = { school: ['🏫', 'School', 'Classes 1 to 10'], junior_col
 const obPlansFor = k => OB_PLANS.filter(p => k === 'school' ? p[0] !== 'college' : ['college', 'erp_all_modules', 'erp_selected_modules'].includes(p[0]));
 function obLaunchCode() {
   const s = OB.result.school;
-  const o = { v: 1, id: s.id, key: s.apiKey, url: location.origin, name: s.name, kind: OB.kind, plan: obPlanCode(), erp: OB.erpUrl || '', web: OB.webUrl || '' };
+  const o = { v: 1, id: s.id, key: s.apiKey, url: location.origin, name: s.name, kind: OB.kind, plan: obPlanCode(), addons: OB.addons || [], erp: OB.erpUrl || '', web: OB.webUrl || '' };
   return 'SVM1:' + btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 }
 makeModal('obModalOv', `
@@ -3927,9 +3927,12 @@ function obDraw() {
       obPlansFor(OB.kind).map(p => `<div data-obp="${p[0]}" style="cursor:pointer; border:2px solid ${OB.planType === p[0] ? '#A85F0B' : '#E3E5EF'}; background:${OB.planType === p[0] ? '#FFF6E3' : '#fff'}; border-radius:12px; padding:12px 14px; margin-bottom:10px;"><b>${p[1]} ${p[2]}</b><div class="modal-sub" style="margin:2px 0 0;">${p[3]}</div></div>`).join('') +
       (TIER_KEYS.includes(OB.planType) ? '<div class="field"><label>How many students does the school have? (the fees are worked out from this)</label><input type="number" id="ob_students" min="1" value="' + esc(OB.students || '') + '"><div class="modal-sub" style="margin:4px 0 0;">Modules switch on by themselves for this plan: ' + TIER_MODULES[OB.planType].map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') + '.</div></div>' : '') +
       (OB.planType === 'erp_selected_modules' ? '<div class="field"><label>Tick the modules they bought (Students, fees basics, reports and users are always included)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:0.85rem;">' +
-        PRICE_MODS.map(m => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" data-obm="${m}" ${OB.modules.includes(m) ? 'checked' : ''} style="width:auto;"> ${esc(PLAN_MODULE_LABELS[m] || m)}</label>`).join('') + '</div></div>' : '');
+        PRICE_MODS.map(m => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" data-obm="${m}" ${OB.modules.includes(m) ? 'checked' : ''} style="width:auto;"> ${esc(PLAN_MODULE_LABELS[m] || m)}</label>`).join('') + '</div></div>' : '') +
+      '<div class="field"><label>Optional add-ons (tick only what this school bought; leave empty if none)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:0.85rem;">' +
+        Object.keys(PLAN_ADDON_LABELS).map(k => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" data-oba="${k}" ${(OB.addons || []).includes(k) ? 'checked' : ''} style="width:auto;"> ${esc(PLAN_ADDON_LABELS[k])}</label>`).join('') + '</div></div>';
     b.querySelectorAll('[data-obk]').forEach(el => el.addEventListener('click', () => { obCollect(); OB.kind = el.dataset.obk; if (!obPlansFor(OB.kind).some(p => p[0] === OB.planType)) OB.planType = OB.kind === 'school' ? 'complete_website' : 'college'; obDraw(); }));
     b.querySelectorAll('[data-obp]').forEach(el => el.addEventListener('click', () => { OB.planType = el.dataset.obp; if (OB.planType === 'erp_selected_modules' && !OB.modules.length) OB.modules = ['fees']; obDraw(); }));
+    b.querySelectorAll('[data-oba]').forEach(el => el.addEventListener('change', () => { OB.addons = Array.from(b.querySelectorAll('[data-oba]:checked')).map(x => x.dataset.oba); }));
     b.querySelectorAll('[data-obm]').forEach(el => el.addEventListener('change', () => { OB.modules = Array.from(b.querySelectorAll('[data-obm]:checked')).map(x => x.dataset.obm); }));
   } else if (OB.step === 1) {
     const hasWeb = OB.planType === 'erp_all_modules_website' || OB.planType === 'complete_website';
@@ -3974,7 +3977,7 @@ function obDraw() {
   }
 }
 function openOnboard() {
-  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, result: null };
+  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], addons: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, result: null };
   obDraw(); openM('obModalOv');
 }
 $('#btnOnboard').addEventListener('click', openOnboard);
@@ -4003,7 +4006,7 @@ $('#ob_next').addEventListener('click', async () => {
       const yearly = Number(OB.yearly) || 0;
       const school = await api('/api/schools', { method: 'POST', body: {
         name: OB.name, kind: OB.kind, status: 'temporary', erpUrl: OB.erpUrl || null, websiteUrl: OB.webUrl || null, contactName: OB.cname, contactPhone: OB.phone, contactEmail: OB.email,
-        planType: OB.planType, planStudents: TIER_KEYS.includes(OB.planType) ? OB.students : undefined, planModules: OB.planType === 'erp_selected_modules' ? OB.modules : [],
+        planType: OB.planType, planStudents: TIER_KEYS.includes(OB.planType) ? OB.students : undefined, planModules: OB.planType === 'erp_selected_modules' ? OB.modules : [], planAddons: OB.addons || [],
         billingPlan: OB_PLANS.find(p => p[0] === OB.planType)[2], billingAmount: yearly || null, billingCycle: 'annual',
       } });
       if (OB.addr || OB.gstin) await api('/api/schools/' + school.id + '/billing-info', { method: 'PUT', body: { billingAddress: OB.addr, schoolGstin: OB.gstin } });
