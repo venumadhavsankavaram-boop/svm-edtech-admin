@@ -3482,11 +3482,13 @@ makeModal('invModalOv', `
 /* Quick discount buttons: the % is worked out on the items total (before GST) and written into the Discount box, which stays editable for any custom amount. */
 function wireDiscountButtons(pre, getLines, discId) {
   const host = document.querySelector('[data-discbtns="' + pre + '"]'); if (!host) return;
+  let fromBtn = false;   /* typing in the Discount box (or opening the form) clears the "x% off" line, so it never shows a stale figure */
+  const box = $('#' + discId); if (box) box.addEventListener('input', () => { if (!fromBtn) $('#' + pre + '_discnote').textContent = ''; });
   host.addEventListener('click', e => {
     const b = e.target.closest('button[data-pct]'); if (!b) return;
     const pct = Number(b.dataset.pct) || 0, sub = calcTotals(getLines(), 0, false, 0).subtotal;
     const amt = Math.round(sub * pct) / 100;
-    $('#' + discId).value = amt; $('#' + discId).dispatchEvent(new Event('input', { bubbles: true }));
+    fromBtn = true; $('#' + discId).value = amt; $('#' + discId).dispatchEvent(new Event('input', { bubbles: true })); fromBtn = false;
     $('#' + pre + '_discnote').textContent = pct ? pct + '% off ₹' + sub.toLocaleString('en-IN') + ' = ₹' + amt.toLocaleString('en-IN') + ' discount' : '';
   });
 }
@@ -3510,6 +3512,7 @@ function openInvoiceModal(inv) {
   $('#invM_desc').value = inv ? inv.description || '' : '';
   $('#invM_due').value = inv ? dstr(inv.dueDate) : '';
   $('#invM_disc').value = inv ? inv.discount : 0;
+  $('#invM_discnote').textContent = '';
   $('#invM_ts').value = inv ? dstr(inv.termStart) : ''; $('#invM_te').value = inv ? dstr(inv.termEnd) : '';
   $('#invM_gst').checked = inv ? inv.gstApplicable : !!c.gstEnabled;
   $('#invM_rate').value = inv ? (inv.gstRate != null ? inv.gstRate : c.gstRate) : c.gstRate;
@@ -3814,6 +3817,7 @@ function openQuoteModal(q) {
   fillItemPicker('qt_pick', $('#qt_school').value);
   qtEditor.set(q ? q.lines : []);
   $('#qt_disc').value = q ? q.discount : 0;
+  $('#qt_discnote').textContent = '';
   const vu = new Date(Date.now() + 5.5 * 3600e3 + c.quoteValidityDays * 86400e3).toISOString().slice(0, 10);
   $('#qt_valid').value = q ? dstr(q.validUntil) : vu;
   $('#qt_gst').checked = q ? q.gstApplicable : !!c.gstEnabled; $('#qt_rate').value = q && q.gstRate != null ? q.gstRate : c.gstRate;
