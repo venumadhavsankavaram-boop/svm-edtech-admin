@@ -111,6 +111,7 @@ export function defaultBillingConfig() {
     signatoryTitle: 'Founder',
     signatureImage: '',
     sealImage: '',
+    qrImage: '',
   };
 }
 
@@ -144,6 +145,7 @@ export function cleanBillingConfig(input, current) {
   const img = (k, max) => { const v = i[k] != null ? String(i[k]) : String(base[k] || ''); return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(v) && v.length <= max ? v : ''; };
   out.signatureImage = img('signatureImage', 250000);
   out.sealImage = img('sealImage', 250000);
+  out.qrImage = img('qrImage', 250000);
   out.signatoryName = String(i.signatoryName != null ? i.signatoryName : base.signatoryName || '').trim().slice(0, 80);
   out.signatoryTitle = String(i.signatoryTitle != null ? i.signatoryTitle : base.signatoryTitle || '').trim().slice(0, 80);
   out.udyam = String(i.udyam != null ? i.udyam : base.udyam || '').trim().toUpperCase().slice(0, 30);

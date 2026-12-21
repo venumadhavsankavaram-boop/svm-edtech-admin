@@ -3301,6 +3301,10 @@ td{padding:8px 9px;border-bottom:1px solid #dfe3f7;vertical-align:top}tbody tr:n
 <div class="bb"></div></div></body></html>`;
 }
 // The block at the bottom of every document: declaration on the left, signature and seal on the right.
+function payBoxHtml() {
+  const s = settingsCache || {}, c = cfgNow(); if (!s.paymentDetails && !c.qrImage) return '';
+  return `<div class="box" style="display:flex;gap:14px;align-items:center;justify-content:space-between;page-break-inside:avoid"><div><b>How to pay</b><br>${esc(s.paymentDetails || '').replace(/\n/g, '<br>')}</div>${c.qrImage ? `<div style="text-align:center;flex:none"><img src="${c.qrImage}" alt="" style="width:30mm;height:30mm;object-fit:contain;background:#fff;border-radius:6px"><div style="font-size:10px;font-weight:700;color:#2338E0">Scan to pay (UPI)</div></div>` : ''}</div>`;
+}
 function signatoryHtml(kindLabel) {
   const s = settingsCache || {}, c = cfgNow();
   const decl = kindLabel === 'PAYMENT RECEIPT' ? 'This receipt confirms the payment shown above. Please keep it for your records.' : kindLabel === 'QUOTATION' ? 'This quotation is valid until the date shown. Prices are before GST unless a GST line is shown.' : kindLabel === 'PAYMENT REMINDER' ? 'If you have already paid, please share the payment reference so we can update our records, and ignore this reminder.' : 'We declare that this document shows the actual price of the services described and that all particulars are true and correct.';
@@ -3342,7 +3346,7 @@ ${linesTableHtml(inv.lines, inv)}
 ${pays.length ? `<table><thead><tr><th>Receipt</th><th>Date</th><th>Mode</th><th class="r">Received</th></tr></thead><tbody>${pays.map(p => `<tr><td>${esc(p.receiptNumber)}</td><td>${dfmt(p.paidOn)}</td><td>${esc(PAY_MODE_LABELS[p.mode] || p.mode)}${p.reference ? ' · ' + esc(p.reference) : ''}</td><td class="r">${money2(p.amount)}</td></tr>`).join('')}
 <tr class="tot"><td colspan="3" class="r">Balance due</td><td class="r">${money2(inv.balance)}</td></tr></tbody></table>` : `<div class="box"><b>Balance due: ${money2(inv.balance)}</b></div>`}
 ${!inv.gstApplicable ? '<div class="muted">GST is not applicable: the supplier is not registered under GST.</div>' : ''}
-${settingsCache.paymentDetails ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}
+${payBoxHtml()}
 ${inv.notes ? `<div class="muted" style="margin-top:12px">${esc(inv.notes).replace(/\n/g, '<br>')}</div>` : ''}
 ${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}`;
   openDoc(docShell('Invoice ' + (inv.invoiceNumber || ''), taxLabel, meta, body, stamp));
@@ -3378,7 +3382,7 @@ function printQuote(id) {
 ${linesTableHtml(q.lines, { ...q, amount: q.subtotal })}
 <div class="muted">Amount in words: <b>${esc(numWords(q.totalAmount))}</b></div>
 <div class="muted" style="margin-top:8px">Setup is charged once. The yearly subscription is charged each year to keep the service running. ${q.gstApplicable ? '' : 'GST is not applicable.'}</div>
-${settingsCache.paymentDetails ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}
+${payBoxHtml()}
 ${q.notes ? `<div class="muted" style="margin-top:12px">${esc(q.notes).replace(/\n/g, '<br>')}</div>` : ''}
 ${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}`;
   openDoc(docShell('Quotation ' + q.quoteNumber, 'QUOTATION', meta, body));
@@ -3398,7 +3402,7 @@ function printStatement(schoolId) {
 <table><thead><tr><th>Date</th><th>Particulars</th><th class="r">Billed</th><th class="r">Received</th><th class="r">Balance</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">No bills or payments yet.</td></tr>'}
 <tr class="tot"><td colspan="2">Total</td><td class="r">${money2(tb)}</td><td class="r">${money2(tc)}</td><td class="r">${money2(r2c(tb - tc))}</td></tr></tbody></table>
 <div class="box"><b>${r2c(tb - tc) > 0.005 ? 'Amount due: ' + money2(r2c(tb - tc)) : 'No amount is due. Thank you.'}</b></div>
-${settingsCache.paymentDetails && r2c(tb - tc) > 0.005 ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}`;
+${r2c(tb - tc) > 0.005 ? payBoxHtml() : ''}`;
   openDoc(docShell('Statement ' + (sc.name || ''), 'STATEMENT OF ACCOUNT', meta, body));
 }
 function printReminder(id) {
@@ -3412,7 +3416,7 @@ function printReminder(id) {
 <p>Dear Sir / Madam,</p>
 <p>Greetings from ${esc((settingsCache || {}).companyName || 'SVM EdTech')}. This is a gentle reminder that the following amount is ${late ? 'pending for <b>' + late + ' day' + (late > 1 ? 's' : '') + '</b> after its due date' : 'due for payment'}. We request you to clear it at your earliest convenience so that your service continues without a break.</p>
 <table><thead><tr><th>Invoice</th><th>Invoice date</th><th>Due date</th><th class="r">Invoice total</th><th class="r">Received</th><th class="r">Balance due</th></tr></thead><tbody><tr><td>${esc(inv.invoiceNumber || '')}</td><td>${dfmt(inv.createdAt)}</td><td>${dfmt(inv.dueDate)}</td><td class="r">${money2(inv.totalAmount)}</td><td class="r">${money2(r2c((inv.totalAmount || 0) - (inv.balance || 0)))}</td><td class="r"><b>${money2(inv.balance)}</b></td></tr></tbody></table>
-${(settingsCache || {}).paymentDetails ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}
+${payBoxHtml()}
 <p style="margin-top:12px">For any question about this bill, please call or WhatsApp us on ${esc((settingsCache || {}).contactPhone || '')}. Thank you for your support.</p>
 <p style="margin:2px 0">Yours sincerely,</p>`;
   openDoc(docShell('Reminder ' + (inv.invoiceNumber || ''), 'PAYMENT REMINDER', meta, body));
@@ -3756,6 +3760,7 @@ makeModal('priceModalOv', `
   <div class="grid-2"><div class="field"><label>Udyam registration no.</label><input type="text" id="pr_udy"></div><div class="field"></div></div>
   <div class="grid-2"><div class="field"><label>Signature picture (optional)</label><input type="file" id="pr_sigf" accept="image/png,image/jpeg"><div id="pr_sigp" style="margin-top:4px;"></div></div>
   <div class="field"><label>Seal / stamp picture (optional)</label><input type="file" id="pr_sealf" accept="image/png,image/jpeg"><div id="pr_sealp" style="margin-top:4px;"></div></div></div>
+  <div class="grid-2"><div class="field"><label>Payment QR picture (PhonePe / Google Pay / any UPI QR)</label><input type="file" id="pr_qrf" accept="image/png,image/jpeg"><div id="pr_qrp" style="margin-top:4px;"></div></div><div class="field"></div></div>
   <div class="modal-sub" style="margin:0;">Sign on white paper, take a clear photo and choose it here. Without a picture, a blank space is left to sign by hand after printing.</div></div>
   <div class="modal-error" id="pr_err"></div>
   <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="pr_close">Close</button><button type="button" class="btn btn-accent" id="pr_save">Save</button></div></div>`, true);
@@ -3764,21 +3769,22 @@ $('#pr_tiers').innerHTML = '<table style="width:100%; font-size:0.8rem;"><thead>
 $('#pr_addons').innerHTML = '<table style="width:100%; font-size:0.82rem; border-collapse:collapse;"><thead><tr><th style="text-align:left;">Add-on</th><th>Price</th><th>Minimum</th><th>Setup (once)</th></tr></thead><tbody>' +
   Object.keys(PLAN_ADDON_LABELS).map(k => `<tr><td>${esc(PLAN_ADDON_LABELS[k])} <span style="color:#6B7280;">(${esc(ADDON_UNIT_NOTE[ADDON_DEFAULTS[k].unit])})</span></td>${['rate', 'min', 'setup'].map(f => `<td><input type="number" min="0" step="1" data-addon="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
 $('#pr_mods').innerHTML = PRICE_MODS.map(m => `<div class="field"><label>${esc(PLAN_MODULE_LABELS[m] || m)}</label><input type="number" min="0" data-pm="${m}"></div>`).join('');
-const PR_IMG = { sig: '', seal: '' };
-function prShowImg(k) { const el = $(k === 'sig' ? '#pr_sigp' : '#pr_sealp'); el.innerHTML = PR_IMG[k] ? `<img src="${PR_IMG[k]}" style="max-height:48px; max-width:160px; border:1px solid #dfe3f7; border-radius:6px; background:#fff;"> <button type="button" class="btn btn-light btn-sm" data-rm="${k}">Remove</button>` : '<span class="school-notes">No picture</span>'; el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { PR_IMG[b.dataset.rm] = ''; prShowImg(b.dataset.rm); })); }
+const PR_IMG = { sig: '', seal: '', qr: '' };
+function prShowImg(k) { const el = $({ sig: '#pr_sigp', seal: '#pr_sealp', qr: '#pr_qrp' }[k]); el.innerHTML = PR_IMG[k] ? `<img src="${PR_IMG[k]}" style="max-height:48px; max-width:160px; border:1px solid #dfe3f7; border-radius:6px; background:#fff;"> <button type="button" class="btn btn-light btn-sm" data-rm="${k}">Remove</button>` : '<span class="school-notes">No picture</span>'; el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { PR_IMG[b.dataset.rm] = ''; prShowImg(b.dataset.rm); })); }
 // Shrink the picture in the browser and turn the white paper transparent, so it prints cleanly on the document.
 function prLoadImg(file, k) {
   if (!file) return; const fr = new FileReader();
   fr.onload = () => { const im = new Image(); im.onload = () => {
-    const sc = Math.min(1, 420 / im.width, 180 / im.height), w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+    const sc = k === 'qr' ? Math.min(1, 500 / im.width, 500 / im.height) : Math.min(1, 420 / im.width, 180 / im.height), w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0, w, h);
     const d = cx.getImageData(0, 0, w, h), px = d.data;
-    for (let i = 0; i < px.length; i += 4) { const lum = (px[i] + px[i + 1] + px[i + 2]) / 3; if (lum > 225) px[i + 3] = 0; else if (lum > 170) px[i + 3] = Math.round(255 * (225 - lum) / 55); }
-    cx.putImageData(d, 0, 0); PR_IMG[k] = cv.toDataURL('image/png'); prShowImg(k);
+    if (k !== 'qr') for (let i = 0; i < px.length; i += 4) { const lum = (px[i] + px[i + 1] + px[i + 2]) / 3; if (lum > 225) px[i + 3] = 0; else if (lum > 170) px[i + 3] = Math.round(255 * (225 - lum) / 55); }
+    cx.putImageData(d, 0, 0); PR_IMG[k] = cv.toDataURL('image/png'); if (PR_IMG[k].length > 240000) { PR_IMG[k] = ''; showToast('That picture is too big. Please crop it to just the QR.'); } prShowImg(k);
   }; im.src = fr.result; }; fr.readAsDataURL(file);
 }
 $('#pr_sigf').addEventListener('change', e => prLoadImg(e.target.files[0], 'sig'));
 $('#pr_sealf').addEventListener('change', e => prLoadImg(e.target.files[0], 'seal'));
+$('#pr_qrf').addEventListener('change', e => prLoadImg(e.target.files[0], 'qr'));
 function openPricingModal() {
   const s = settingsCache || {}, c = cfgNow();
   const v = x => (x == null ? '' : x);
@@ -3790,7 +3796,7 @@ function openPricingModal() {
   document.querySelectorAll('#pr_addons [data-addon]').forEach(i => { i.value = v(Object.assign({}, ADDON_DEFAULTS[i.dataset.addon], (c.addons || {})[i.dataset.addon])[i.dataset.f]); });
   $('#pr_gst').checked = !!c.gstEnabled; $('#pr_rate').value = c.gstRate; $('#pr_gstin').value = c.gstin || ''; $('#pr_pan').value = c.pan || '';
   $('#pr_due').value = c.dueDays; $('#pr_qv').value = c.quoteValidityDays; $('#pr_terms').value = c.terms || '';
-  $('#pr_sgn').value = c.signatoryName || ''; $('#pr_sgt').value = c.signatoryTitle || ''; $('#pr_udy').value = c.udyam || ''; PR_IMG.sig = c.signatureImage || ''; PR_IMG.seal = c.sealImage || ''; prShowImg('sig'); prShowImg('seal');
+  $('#pr_sgn').value = c.signatoryName || ''; $('#pr_sgt').value = c.signatoryTitle || ''; $('#pr_udy').value = c.udyam || ''; PR_IMG.sig = c.signatureImage || ''; PR_IMG.seal = c.sealImage || ''; PR_IMG.qr = c.qrImage || ''; prShowImg('sig'); prShowImg('seal'); prShowImg('qr');
   $('#pr_err').style.display = 'none'; openM('priceModalOv');
 }
 $('#pr_close').addEventListener('click', () => closeM('priceModalOv'));
@@ -3803,7 +3809,7 @@ $('#pr_save').addEventListener('click', async () => {
     settingsCache = await api('/api/settings', { method: 'PUT', body: {
       contactEmail: $('#bz_email').value, contactPhone: $('#bz_phone').value, contactWhatsapp: s.contactWhatsapp, companyName: $('#bz_name').value, companyAddress: $('#bz_addr').value, paymentDetails: $('#bz_pay').value,
       defaultPriceErpAllModules: $('#pr_all').value, defaultPriceErpAllModulesWebsite: $('#pr_allw').value,
-      billingConfig: { signatoryName: $('#pr_sgn').value, signatoryTitle: $('#pr_sgt').value, udyam: $('#pr_udy').value, signatureImage: PR_IMG.sig, sealImage: PR_IMG.seal, moduleYearly, tiers, addons, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
+      billingConfig: { signatoryName: $('#pr_sgn').value, signatoryTitle: $('#pr_sgt').value, udyam: $('#pr_udy').value, signatureImage: PR_IMG.sig, sealImage: PR_IMG.seal, qrImage: PR_IMG.qr, moduleYearly, tiers, addons, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
         gstEnabled: $('#pr_gst').checked, gstRate: $('#pr_rate').value, gstin: $('#pr_gstin').value, pan: $('#pr_pan').value, dueDays: $('#pr_due').value, quoteValidityDays: $('#pr_qv').value, terms: $('#pr_terms').value },
     } });
     closeM('priceModalOv'); showToast('Billing setup saved.'); renderSetupHint();
