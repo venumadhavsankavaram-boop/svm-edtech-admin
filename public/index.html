@@ -3250,43 +3250,63 @@ async function refreshBilling() {
 /* ---- printable documents ---- */
 function docShell(title, kindLabel, metaHtml, bodyHtml, stamp) {
   const s = settingsCache || {}, c = cfgNow();
-  const theme = kindLabel === 'PAYMENT RECEIPT' ? ['#0E6B52', '#21A57F', '#E6F6F0'] : kindLabel === 'QUOTATION' ? ['#55267F', '#8B4FC0', '#F2EAFA'] : ['#1F2A6B', '#3F51C7', '#E8EAF6'];
+  const B = '#2338E0', O = '#FF9A1F', D = '#121C80', L = '#EEF1FF', OL = '#FFF0DA';
+  const acc = kindLabel === 'PAYMENT RECEIPT' ? '#0E9F6E' : kindLabel === 'PAYMENT REMINDER' ? '#E5484D' : B;
+  const accL = kindLabel === 'PAYMENT RECEIPT' ? '#E3F7EE' : kindLabel === 'PAYMENT REMINDER' ? '#FDECEC' : L;
   const ids = [c.gstEnabled && c.gstin ? 'GSTIN: ' + esc(c.gstin) : '', c.pan ? 'PAN: ' + esc(c.pan) : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
   const nl = v => esc(v || '').replace(/\n/g, '<br>');
   const stampHtml = stamp ? `<div class="stampwrap"><div class="stamp ${stamp.cls}">${esc(stamp.text)}</div></div>` : '';
+  const grid = `<svg width="58" height="48" viewBox="0 0 64 52" aria-hidden="true">${[0, 18, 36].map(y => [0, 23, 46].map(x => `<rect x="${x}" y="${y}" width="18" height="15" rx="4" fill="${x === 46 && y === 0 ? O : B}"/>`).join('')).join('')}</svg>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
-*{box-sizing:border-box}body{font:14px/1.55 Inter,Arial,sans-serif;color:#1c2033;margin:0;background:#EEF0F7}
-.page{max-width:800px;margin:18px auto;background:#fff;box-shadow:0 6px 28px rgba(31,42,107,.18);position:relative;overflow:hidden;border-radius:6px}
-.head{background:linear-gradient(120deg,${theme[0]},${theme[1]});color:#fff;padding:26px 34px 22px;display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
-.brand{display:flex;gap:14px;align-items:center}.brand img{width:54px;height:54px}
-.brand h1{margin:0;font:700 25px Georgia,serif;letter-spacing:.2px}.brand .sub{font-size:12px;opacity:.9;line-height:1.5;margin-top:2px}
-.title{text-align:right}.title .kind{font:700 22px Georgia,serif;letter-spacing:2px}.title .num{display:inline-block;margin-top:8px;background:#fff;color:${theme[0]};font-weight:700;padding:5px 14px;border-radius:20px;font-size:14px;letter-spacing:.5px}
-.gold{height:5px;background:linear-gradient(90deg,#E0A526,#F3C95E,#E0A526)}
-.body{padding:24px 34px 8px}
-.cards{display:flex;gap:16px;margin-bottom:6px}.card{flex:1;background:${theme[2]};border-left:5px solid ${theme[1]};border-radius:8px;padding:12px 16px}
-.card .lbl{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:${theme[0]};font-weight:700;margin-bottom:3px}
-.muted{color:#5A5F77;font-size:12px}table{width:100%;border-collapse:collapse;margin:16px 0}
-th{background:${theme[0]};color:#fff;font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;padding:10px 10px;text-align:left}
-td{padding:10px;border-bottom:1px solid #E3E5EF;vertical-align:top}tbody tr:nth-child(even) td{background:#FAFAFD}
-.r{text-align:right}th.r{text-align:right}.tot td{font-weight:700;font-size:15px;background:${theme[2]} !important;color:${theme[0]};border-top:2px solid ${theme[0]}}
-.box{background:#FFFBEF;border:1px dashed #E0A526;border-radius:8px;padding:12px 16px;margin-top:14px}
-.big{font:700 28px Georgia,serif;color:${theme[0]}}.sig{margin-top:46px;text-align:right}.sig div{display:inline-block;border-top:1px solid #1c2033;padding-top:4px;min-width:190px;text-align:center;font-size:12px;color:#5A5F77}
-.foot{background:${theme[0]};color:#fff;text-align:center;font-size:12px;padding:12px;margin-top:20px;opacity:.97}
-.stampwrap{text-align:right;padding:16px 34px 0;margin-bottom:-6px}.stampwrap .stamp{display:inline-block;transform:rotate(-5deg)}
-.stamp{border:3px solid;border-radius:8px;padding:2px 16px;font:800 24px Arial,sans-serif;letter-spacing:3px;opacity:.78}
-.stamp.paid{color:#13955F;border-color:#13955F}.stamp.part{color:#C27A0A;border-color:#C27A0A}.stamp.due{color:#2B3A9E;border-color:#2B3A9E}.stamp.over{color:#C62848;border-color:#C62848}.stamp.void{color:#7b7f92;border-color:#7b7f92}
-.bar{max-width:800px;margin:14px auto 0;text-align:right}.bar button{background:${theme[0]};color:#fff;border:0;padding:9px 18px;border-radius:8px;font-size:13px;cursor:pointer}
-@media print{body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none;border-radius:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@page{size:A4;margin:0}*{box-sizing:border-box}body{font:13px/1.5 "DM Sans",Inter,Arial,sans-serif;color:${D};margin:0;background:#E9ECFA}
+.page{width:210mm;min-height:297mm;margin:16px auto;background:#fff;box-shadow:0 6px 28px rgba(35,56,224,.2);position:relative;display:flex;flex-direction:column}
+.tb{height:9mm;background:linear-gradient(90deg,${B} 0 84%,${O} 84% 100%)}.bb{height:9mm;background:linear-gradient(90deg,${O} 0 16%,${B} 16% 100%);margin-top:auto}
+.head{padding:6mm 15mm 3mm;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.brand{display:flex;gap:11px;align-items:center}.brand b{font:700 28px Gelasio,Georgia,serif;color:${B};line-height:1;letter-spacing:1px;display:block}.brand i{font-style:normal;letter-spacing:6px;color:${O};font-weight:800;font-size:10px}
+.co{text-align:right;font-size:11px;line-height:1.55;color:#3b46a8}.co b{color:${B}}
+.rule{margin:0 15mm;height:2.4px;background:linear-gradient(90deg,${B} 0 75%,${O} 75% 100%)}
+.titlebar{margin:5mm 15mm 0;display:flex;justify-content:space-between;align-items:center;gap:14px}
+.kind{font:700 25px Gelasio,Georgia,serif;color:${acc};letter-spacing:1.5px}
+.metabox{text-align:right;font-size:12px;color:#3b46a8}.num{display:inline-block;background:${acc};color:#fff;font-weight:700;padding:4px 14px;border-radius:18px;font-size:13px;letter-spacing:.5px;margin-bottom:4px}
+.body{padding:2mm 15mm 0;flex:0 1 auto}
+.cards{display:flex;gap:14px;margin:6px 0}.card{flex:1;background:${accL};border-left:5px solid ${acc};border-radius:8px;padding:10px 14px}
+.card .lbl{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:${acc};font-weight:800;margin-bottom:3px}
+.muted{color:#4d579f;font-size:11.5px}table{width:100%;border-collapse:collapse;margin:12px 0}
+th{background:${acc};color:#fff;font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;padding:8px 9px;text-align:left}
+td{padding:8px 9px;border-bottom:1px solid #dfe3f7;vertical-align:top}tbody tr:nth-child(even) td{background:#F8F9FF}
+.r{text-align:right}th.r{text-align:right}.tot td{font-weight:800;font-size:14px;background:${accL} !important;color:${acc};border-top:2px solid ${acc}}
+.box{background:${OL};border-left:4px solid ${O};border-radius:6px;padding:9px 13px;margin-top:10px;font-size:12px}
+.big{font:700 28px Gelasio,Georgia,serif;color:${acc}}
+.sigrow{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:20px;page-break-inside:avoid}
+.decl{flex:1;font-size:10.5px;color:#5560b0}.decl b{color:${B}}
+.sigbox{width:68mm;text-align:center}.sigbox .for{font-size:11.5px;font-weight:700;color:${B}}
+.sigbox .area{height:22mm;display:flex;align-items:center;justify-content:center;gap:8px;position:relative}.sigbox .area img{max-height:20mm;max-width:100%;object-fit:contain}
+.sigbox .ln{border-top:1.5px solid ${D};padding-top:3px;font-weight:700;font-size:12px}.sigbox .t{font-size:11px;color:#4d579f}.sigbox .as{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:${acc};font-weight:800}
+.foot{margin:12px 15mm 0;border-top:2px solid ${B};padding:5px 0 8px;display:flex;justify-content:space-between;font-size:10px;color:#3b46a8}.foot b{color:${B}}
+.stampwrap{text-align:right;padding:6px 15mm 4px}.stampwrap .stamp{display:inline-block;transform:rotate(-5deg)}
+.stamp{border:3px solid;border-radius:8px;padding:2px 16px;font:800 22px Arial,sans-serif;letter-spacing:3px;opacity:.8}
+.stamp.paid{color:#0E9F6E;border-color:#0E9F6E}.stamp.part{color:#D9780A;border-color:#D9780A}.stamp.due{color:${B};border-color:${B}}.stamp.over{color:#E5484D;border-color:#E5484D}.stamp.void{color:#7b7f92;border-color:#7b7f92}
+.bar{width:210mm;margin:14px auto 0;text-align:right}.bar button{background:${B};color:#fff;border:0;padding:9px 18px;border-radius:8px;font-size:13px;cursor:pointer}
+@media print{body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
 <div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>
-<div class="page">
-<div class="head"><div class="brand"><img src="${location.origin}/svm-logo-mark-white.svg" alt=""><div><h1>${esc(s.companyName || 'SVM EdTech')}</h1><div class="sub">${nl(s.companyAddress || 'Andhra Pradesh, India')}<br>${esc(s.contactEmail || '')} ${s.contactPhone ? '· ' + esc(s.contactPhone) : ''}${ids ? '<br>' + ids : ''}</div></div></div>
-<div class="title"><div class="kind">${kindLabel}</div>${metaHtml}</div></div>
-<div class="gold"></div>${stampHtml}
-<div class="body">${bodyHtml}</div>
-<div class="foot">Thank you for choosing ${esc(s.companyName || 'SVM EdTech')} · This is a computer-generated document</div>
-</div></body></html>`;
+<div class="page"><div class="tb"></div>
+<div class="head"><div class="brand">${grid}<div><b>SVM</b><i>EDTECH</i></div></div>
+<div class="co"><b>${esc(s.companyName || 'SVM EdTech')}</b><br>${nl(s.companyAddress || 'Andhra Pradesh, India')}<br>${s.contactPhone ? '<b>Phone / WhatsApp:</b> ' + esc(s.contactPhone) + '<br>' : ''}${s.contactEmail ? '<b>Email:</b> ' + esc(s.contactEmail) + '<br>' : ''}<b>Web:</b> www.svmedtech.com${ids ? '<br>' + ids : ''}</div></div>
+<div class="rule"></div>
+<div class="titlebar"><div class="kind">${kindLabel}</div><div class="metabox">${metaHtml}</div></div>${stampHtml}
+<div class="body">${bodyHtml}${signatoryHtml(kindLabel)}</div>
+<div class="foot"><span><b>${esc(s.companyName || 'SVM EdTech')}</b> &nbsp;|&nbsp; School &amp; College ERP · Websites · Parent &amp; Teacher Apps</span><span>${c.udyam ? 'Udyam Reg. No. ' + esc(c.udyam) : ''}</span></div>
+<div class="bb"></div></div></body></html>`;
+}
+// The block at the bottom of every document: declaration on the left, signature and seal on the right.
+function signatoryHtml(kindLabel) {
+  const s = settingsCache || {}, c = cfgNow();
+  const decl = kindLabel === 'PAYMENT RECEIPT' ? 'This receipt confirms the payment shown above. Please keep it for your records.' : kindLabel === 'QUOTATION' ? 'This quotation is valid until the date shown. Prices are before GST unless a GST line is shown.' : kindLabel === 'PAYMENT REMINDER' ? 'If you have already paid, please share the payment reference so we can update our records, and ignore this reminder.' : 'We declare that this document shows the actual price of the services described and that all particulars are true and correct.';
+  return `<div class="sigrow"><div class="decl"><b>Declaration</b><br>${decl}<br><span>This is a computer-generated document${c.signatureImage ? '' : '; it is valid with the authorised signature'}.</span></div>
+<div class="sigbox"><div class="for">For ${esc(s.companyName || 'SVM EdTech')}</div><div class="area">${c.sealImage ? `<img src="${c.sealImage}" alt="">` : ''}${c.signatureImage ? `<img src="${c.signatureImage}" alt="">` : ''}</div>
+<div class="ln">${esc(c.signatoryName || '')}</div>${c.signatoryTitle ? `<div class="t">${esc(c.signatoryTitle)}</div>` : ''}<div class="as">Authorised Signatory</div></div></div>`;
 }
 function openDoc(html) {
   const w = window.open('', '_blank');
@@ -3324,8 +3344,7 @@ ${pays.length ? `<table><thead><tr><th>Receipt</th><th>Date</th><th>Mode</th><th
 ${!inv.gstApplicable ? '<div class="muted">GST is not applicable: the supplier is not registered under GST.</div>' : ''}
 ${settingsCache.paymentDetails ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}
 ${inv.notes ? `<div class="muted" style="margin-top:12px">${esc(inv.notes).replace(/\n/g, '<br>')}</div>` : ''}
-${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}
-<div class="sig"><div>Authorised signatory</div></div>`;
+${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}`;
   openDoc(docShell('Invoice ' + (inv.invoiceNumber || ''), taxLabel, meta, body, stamp));
 }
 
@@ -3345,8 +3364,7 @@ function printReceipt(paymentId) {
 <tr><td>Invoice total</td><td class="r">${money2(inv.totalAmount)}</td></tr>
 <tr><td>Paid up to this receipt</td><td class="r">${money2(paidTill)}</td></tr>
 <tr class="tot"><td>Balance due after this receipt</td><td class="r">${money2(balAfter)}</td></tr></tbody></table>
-${p.notes ? `<div class="muted">${esc(p.notes)}</div>` : ''}
-<div class="sig"><div>Authorised signatory</div></div>`;
+${p.notes ? `<div class="muted">${esc(p.notes)}</div>` : ''}`;
   openDoc(docShell('Receipt ' + p.receiptNumber, 'PAYMENT RECEIPT', meta, body, balAfter <= 0.005 ? { text: 'PAID IN FULL', cls: 'paid' } : { text: 'RECEIVED', cls: 'part' }));
 }
 
@@ -3362,9 +3380,42 @@ ${linesTableHtml(q.lines, { ...q, amount: q.subtotal })}
 <div class="muted" style="margin-top:8px">Setup is charged once. The yearly subscription is charged each year to keep the service running. ${q.gstApplicable ? '' : 'GST is not applicable.'}</div>
 ${settingsCache.paymentDetails ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}
 ${q.notes ? `<div class="muted" style="margin-top:12px">${esc(q.notes).replace(/\n/g, '<br>')}</div>` : ''}
-${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}
-<div class="sig"><div>Authorised signatory</div></div>`;
+${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}`;
   openDoc(docShell('Quotation ' + q.quoteNumber, 'QUOTATION', meta, body));
+}
+function printStatement(schoolId) {
+  const sc = (schoolsCache || []).find(x => String(x.id) === String(schoolId)) || {};
+  const invs = (invoicesCache || []).filter(i => String(i.schoolId) === String(schoolId) && (i.effectiveStatus || i.status) !== 'cancelled');
+  const pays = (paymentsCache || []).filter(p => String(p.schoolId) === String(schoolId));
+  const ev = [];
+  invs.forEach(i => ev.push({ d: dstr(i.createdAt), t: 'Invoice ' + (i.invoiceNumber || ''), desc: i.description || '', debit: Number(i.totalAmount) || 0, credit: 0 }));
+  pays.forEach(p => { const iv = invs.find(i => i.id === p.invoiceId); ev.push({ d: dstr(p.paidOn), t: 'Receipt ' + (p.receiptNumber || ''), desc: (PAY_MODE_LABELS[p.mode] || p.mode || '') + (iv ? ' · against ' + iv.invoiceNumber : ''), debit: 0, credit: Number(p.amount) || 0 }); });
+  ev.sort((a, b) => (a.d || '').localeCompare(b.d || '') || (a.credit ? 1 : -1));
+  let bal = 0, tb = 0, tc = 0;
+  const rows = ev.map(e => { bal = r2c(bal + e.debit - e.credit); tb += e.debit; tc += e.credit; return `<tr><td>${dfmt(e.d)}</td><td>${esc(e.t)}<div class="muted">${esc(e.desc)}</div></td><td class="r">${e.debit ? money2(e.debit) : ''}</td><td class="r">${e.credit ? money2(e.credit) : ''}</td><td class="r">${money2(bal)}</td></tr>`; }).join('');
+  const meta = `<div class="num">As on ${dfmt(new Date().toISOString().slice(0, 10))}</div>`;
+  const body = `${billedToHtml(sc.name || schoolName(schoolId), sc.billingAddress, sc.schoolGstin).replace('Billed to', 'Statement for')}
+<table><thead><tr><th>Date</th><th>Particulars</th><th class="r">Billed</th><th class="r">Received</th><th class="r">Balance</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">No bills or payments yet.</td></tr>'}
+<tr class="tot"><td colspan="2">Total</td><td class="r">${money2(tb)}</td><td class="r">${money2(tc)}</td><td class="r">${money2(r2c(tb - tc))}</td></tr></tbody></table>
+<div class="box"><b>${r2c(tb - tc) > 0.005 ? 'Amount due: ' + money2(r2c(tb - tc)) : 'No amount is due. Thank you.'}</b></div>
+${settingsCache.paymentDetails && r2c(tb - tc) > 0.005 ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}`;
+  openDoc(docShell('Statement ' + (sc.name || ''), 'STATEMENT OF ACCOUNT', meta, body));
+}
+function printReminder(id) {
+  const inv = (invoicesCache || []).find(x => String(x.id) === String(id)); if (!inv) return;
+  const sc = (schoolsCache || []).find(x => String(x.id) === String(inv.schoolId)) || {}, c = cfgNow();
+  const due = dstr(inv.dueDate), today = new Date().toISOString().slice(0, 10);
+  const late = due && due < today ? Math.round((new Date(today) - new Date(due)) / 86400000) : 0;
+  const meta = `<div class="num">${dfmt(today)}</div>`;
+  const body = `<p style="margin:10px 0 2px"><b>To,</b><br>The Correspondent / Principal<br><b>${esc(sc.name || schoolName(inv.schoolId))}</b>${sc.billingAddress ? '<br>' + esc(sc.billingAddress).replace(/\n/g, '<br>') : ''}</p>
+<p style="margin:12px 0"><b>Subject: Reminder for payment of ${esc(inv.invoiceNumber || 'invoice')}</b></p>
+<p>Dear Sir / Madam,</p>
+<p>Greetings from ${esc((settingsCache || {}).companyName || 'SVM EdTech')}. This is a gentle reminder that the following amount is ${late ? 'pending for <b>' + late + ' day' + (late > 1 ? 's' : '') + '</b> after its due date' : 'due for payment'}. We request you to clear it at your earliest convenience so that your service continues without a break.</p>
+<table><thead><tr><th>Invoice</th><th>Invoice date</th><th>Due date</th><th class="r">Invoice total</th><th class="r">Received</th><th class="r">Balance due</th></tr></thead><tbody><tr><td>${esc(inv.invoiceNumber || '')}</td><td>${dfmt(inv.createdAt)}</td><td>${dfmt(inv.dueDate)}</td><td class="r">${money2(inv.totalAmount)}</td><td class="r">${money2(r2c((inv.totalAmount || 0) - (inv.balance || 0)))}</td><td class="r"><b>${money2(inv.balance)}</b></td></tr></tbody></table>
+${(settingsCache || {}).paymentDetails ? `<div class="box"><b>How to pay</b><br>${esc(settingsCache.paymentDetails).replace(/\n/g, '<br>')}</div>` : ''}
+<p style="margin-top:12px">For any question about this bill, please call or WhatsApp us on ${esc((settingsCache || {}).contactPhone || '')}. Thank you for your support.</p>
+<p style="margin:2px 0">Yours sincerely,</p>`;
+  openDoc(docShell('Reminder ' + (inv.invoiceNumber || ''), 'PAYMENT REMINDER', meta, body));
 }
 function numWords(n) {
   const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -3402,12 +3453,16 @@ function renderInvoicesTable() {
             ${i.paidAmount > 0 ? `<button class="btn btn-light btn-sm" data-act="pay" data-id="${i.id}">Receipts</button>` : ''}
             ${i.status !== 'cancelled' && i.balance > 0 ? `<button class="btn btn-light btn-sm" data-act="wa" data-id="${i.id}">💬 WhatsApp</button>` : ''}
             <button class="btn btn-light btn-sm" data-act="print" data-id="${i.id}">Print</button>
+            <button class="btn btn-light btn-sm" data-act="stmt" data-id="${i.id}" title="Statement of account for this school">Statement</button>
+            ${i.balance > 0.005 && (i.effectiveStatus || i.status) !== 'cancelled' ? `<button class="btn btn-light btn-sm" data-act="remind" data-id="${i.id}" title="Print a payment reminder letter">Reminder</button>` : ''}
             <button class="btn btn-light btn-sm" data-act="edit" data-id="${i.id}">Edit</button>
           </div></td>
         </tr>`).join('')}
       </tbody>
     </table>`;
   wrap.querySelectorAll('[data-act="print"]').forEach(b => b.addEventListener('click', () => printInvoice(b.dataset.id)));
+  wrap.querySelectorAll('[data-act="stmt"]').forEach(b => b.addEventListener('click', () => { const iv = invoicesCache.find(x => String(x.id) === String(b.dataset.id)); if (iv) printStatement(iv.schoolId); }));
+  wrap.querySelectorAll('[data-act="remind"]').forEach(b => b.addEventListener('click', () => printReminder(b.dataset.id)));
   wrap.querySelectorAll('[data-act="edit"]').forEach(b => b.addEventListener('click', () => openEditInvoiceModal(b.dataset.id)));
   wrap.querySelectorAll('[data-act="wa"]').forEach(b => b.addEventListener('click', () => { const inv = invoicesCache.find(x => x.id === b.dataset.id); if (inv) window.open(waLink(inv), '_blank', 'noopener'); }));
   wrap.querySelectorAll('[data-act="pay"]').forEach(b => b.addEventListener('click', () => openPaymentsModal(b.dataset.id)));
@@ -3695,6 +3750,13 @@ makeModal('priceModalOv', `
   <div class="grid-2"><div class="field"><label>Bill is due in (days)</label><input type="number" id="pr_due" min="0" max="180"></div>
   <div class="field"><label>Quotation valid for (days)</label><input type="number" id="pr_qv" min="1" max="180"></div></div>
   <div class="field" style="margin-bottom:0;"><label>Terms printed on bills (optional)</label><textarea id="pr_terms" placeholder="e.g. Please renew before the plan end date."></textarea></div></div>
+  <div style="background:#EEF1FF; border-radius:10px; padding:12px 14px; margin-top:12px;">
+  <h4 style="margin:0 0 8px; color:#2338E0;">④ Authorised signatory <span style="font-weight:400; font-size:0.8em;">(printed on every quotation, invoice, receipt and statement)</span></h4>
+  <div class="grid-2"><div class="field"><label>Name</label><input type="text" id="pr_sgn"></div><div class="field"><label>Designation</label><input type="text" id="pr_sgt" placeholder="e.g. Founder"></div></div>
+  <div class="grid-2"><div class="field"><label>Udyam registration no.</label><input type="text" id="pr_udy"></div><div class="field"></div></div>
+  <div class="grid-2"><div class="field"><label>Signature picture (optional)</label><input type="file" id="pr_sigf" accept="image/png,image/jpeg"><div id="pr_sigp" style="margin-top:4px;"></div></div>
+  <div class="field"><label>Seal / stamp picture (optional)</label><input type="file" id="pr_sealf" accept="image/png,image/jpeg"><div id="pr_sealp" style="margin-top:4px;"></div></div></div>
+  <div class="modal-sub" style="margin:0;">Sign on white paper, take a clear photo and choose it here. Without a picture, a blank space is left to sign by hand after printing.</div></div>
   <div class="modal-error" id="pr_err"></div>
   <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="pr_close">Close</button><button type="button" class="btn btn-accent" id="pr_save">Save</button></div></div>`, true);
 $('#pr_tiers').innerHTML = '<table style="width:100%; font-size:0.8rem;"><thead><tr><th style="text-align:left;">Plan</th><th>Per student / year</th><th>Yearly minimum</th><th>Setup per student</th><th>Setup minimum</th></tr></thead><tbody>' +
@@ -3702,6 +3764,21 @@ $('#pr_tiers').innerHTML = '<table style="width:100%; font-size:0.8rem;"><thead>
 $('#pr_addons').innerHTML = '<table style="width:100%; font-size:0.82rem; border-collapse:collapse;"><thead><tr><th style="text-align:left;">Add-on</th><th>Price</th><th>Minimum</th><th>Setup (once)</th></tr></thead><tbody>' +
   Object.keys(PLAN_ADDON_LABELS).map(k => `<tr><td>${esc(PLAN_ADDON_LABELS[k])} <span style="color:#6B7280;">(${esc(ADDON_UNIT_NOTE[ADDON_DEFAULTS[k].unit])})</span></td>${['rate', 'min', 'setup'].map(f => `<td><input type="number" min="0" step="1" data-addon="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
 $('#pr_mods').innerHTML = PRICE_MODS.map(m => `<div class="field"><label>${esc(PLAN_MODULE_LABELS[m] || m)}</label><input type="number" min="0" data-pm="${m}"></div>`).join('');
+const PR_IMG = { sig: '', seal: '' };
+function prShowImg(k) { const el = $(k === 'sig' ? '#pr_sigp' : '#pr_sealp'); el.innerHTML = PR_IMG[k] ? `<img src="${PR_IMG[k]}" style="max-height:48px; max-width:160px; border:1px solid #dfe3f7; border-radius:6px; background:#fff;"> <button type="button" class="btn btn-light btn-sm" data-rm="${k}">Remove</button>` : '<span class="school-notes">No picture</span>'; el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { PR_IMG[b.dataset.rm] = ''; prShowImg(b.dataset.rm); })); }
+// Shrink the picture in the browser and turn the white paper transparent, so it prints cleanly on the document.
+function prLoadImg(file, k) {
+  if (!file) return; const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => {
+    const sc = Math.min(1, 420 / im.width, 180 / im.height), w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h), px = d.data;
+    for (let i = 0; i < px.length; i += 4) { const lum = (px[i] + px[i + 1] + px[i + 2]) / 3; if (lum > 225) px[i + 3] = 0; else if (lum > 170) px[i + 3] = Math.round(255 * (225 - lum) / 55); }
+    cx.putImageData(d, 0, 0); PR_IMG[k] = cv.toDataURL('image/png'); prShowImg(k);
+  }; im.src = fr.result; }; fr.readAsDataURL(file);
+}
+$('#pr_sigf').addEventListener('change', e => prLoadImg(e.target.files[0], 'sig'));
+$('#pr_sealf').addEventListener('change', e => prLoadImg(e.target.files[0], 'seal'));
 function openPricingModal() {
   const s = settingsCache || {}, c = cfgNow();
   const v = x => (x == null ? '' : x);
@@ -3713,6 +3790,7 @@ function openPricingModal() {
   document.querySelectorAll('#pr_addons [data-addon]').forEach(i => { i.value = v(Object.assign({}, ADDON_DEFAULTS[i.dataset.addon], (c.addons || {})[i.dataset.addon])[i.dataset.f]); });
   $('#pr_gst').checked = !!c.gstEnabled; $('#pr_rate').value = c.gstRate; $('#pr_gstin').value = c.gstin || ''; $('#pr_pan').value = c.pan || '';
   $('#pr_due').value = c.dueDays; $('#pr_qv').value = c.quoteValidityDays; $('#pr_terms').value = c.terms || '';
+  $('#pr_sgn').value = c.signatoryName || ''; $('#pr_sgt').value = c.signatoryTitle || ''; $('#pr_udy').value = c.udyam || ''; PR_IMG.sig = c.signatureImage || ''; PR_IMG.seal = c.sealImage || ''; prShowImg('sig'); prShowImg('seal');
   $('#pr_err').style.display = 'none'; openM('priceModalOv');
 }
 $('#pr_close').addEventListener('click', () => closeM('priceModalOv'));
@@ -3725,7 +3803,7 @@ $('#pr_save').addEventListener('click', async () => {
     settingsCache = await api('/api/settings', { method: 'PUT', body: {
       contactEmail: $('#bz_email').value, contactPhone: $('#bz_phone').value, contactWhatsapp: s.contactWhatsapp, companyName: $('#bz_name').value, companyAddress: $('#bz_addr').value, paymentDetails: $('#bz_pay').value,
       defaultPriceErpAllModules: $('#pr_all').value, defaultPriceErpAllModulesWebsite: $('#pr_allw').value,
-      billingConfig: { moduleYearly, tiers, addons, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
+      billingConfig: { signatoryName: $('#pr_sgn').value, signatoryTitle: $('#pr_sgt').value, udyam: $('#pr_udy').value, signatureImage: PR_IMG.sig, sealImage: PR_IMG.seal, moduleYearly, tiers, addons, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
         gstEnabled: $('#pr_gst').checked, gstRate: $('#pr_rate').value, gstin: $('#pr_gstin').value, pan: $('#pr_pan').value, dueDays: $('#pr_due').value, quoteValidityDays: $('#pr_qv').value, terms: $('#pr_terms').value },
     } });
     closeM('priceModalOv'); showToast('Billing setup saved.'); renderSetupHint();

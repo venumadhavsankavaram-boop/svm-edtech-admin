@@ -106,6 +106,11 @@ export function defaultBillingConfig() {
     quoteValidityDays: 15,
     dueDays: 15,
     terms: '',
+    udyam: 'UDYAM-AP-24-0075393',
+    signatoryName: 'Venu Madhav Sankavaram',
+    signatoryTitle: 'Founder',
+    signatureImage: '',
+    sealImage: '',
   };
 }
 
@@ -136,6 +141,12 @@ export function cleanBillingConfig(input, current) {
   out.quoteValidityDays = Math.min(180, Math.max(1, isNaN(qv) ? 15 : qv));
   const dd = i.dueDays != null && i.dueDays !== '' ? parseInt(i.dueDays, 10) : base.dueDays;
   out.dueDays = Math.min(180, Math.max(0, isNaN(dd) ? 15 : dd));
+  const img = (k, max) => { const v = i[k] != null ? String(i[k]) : String(base[k] || ''); return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(v) && v.length <= max ? v : ''; };
+  out.signatureImage = img('signatureImage', 250000);
+  out.sealImage = img('sealImage', 250000);
+  out.signatoryName = String(i.signatoryName != null ? i.signatoryName : base.signatoryName || '').trim().slice(0, 80);
+  out.signatoryTitle = String(i.signatoryTitle != null ? i.signatoryTitle : base.signatoryTitle || '').trim().slice(0, 80);
+  out.udyam = String(i.udyam != null ? i.udyam : base.udyam || '').trim().toUpperCase().slice(0, 30);
   out.terms = String(i.terms != null ? i.terms : base.terms || '').slice(0, 2000);
   return out;
 }

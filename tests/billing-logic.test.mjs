@@ -125,4 +125,16 @@ t('add-on prices can be changed in Billing setup and bad values are cleaned', ()
   assert.equal(c.addons.helperapp.rate, 1000);
 });
 
+t('signatory: name, title and signature/seal images are kept only when they are small real images', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const c = B.cleanBillingConfig({ signatoryName: ' Venu ', signatoryTitle: 'Founder', signatureImage: png, sealImage: 'javascript:alert(1)', udyam: 'udyam-ap-24-1' }, null);
+  assert.equal(c.signatoryName, 'Venu'); assert.equal(c.signatureImage, png); assert.equal(c.sealImage, ''); assert.equal(c.udyam, 'UDYAM-AP-24-1');
+  const big = 'data:image/png;base64,' + 'A'.repeat(260000);
+  assert.equal(B.cleanBillingConfig({ signatureImage: big }, null).signatureImage, '');
+  // an edit that does not send the image keeps the saved one; sending an empty string removes it
+  assert.equal(B.cleanBillingConfig({}, c).signatureImage, png);
+  assert.equal(B.cleanBillingConfig({ signatureImage: '' }, c).signatureImage, '');
+  assert.equal(B.cleanBillingConfig({}, null).signatoryName, 'Venu Madhav Sankavaram');
+});
+
 console.log('billing-logic: ' + n + ' passed');
