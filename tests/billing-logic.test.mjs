@@ -101,4 +101,28 @@ t('a discount comes off before GST', () => {
   const x = B.computeTotals({ lines: [{ amount: 5000 }], discount: 500, gstApplicable: true, gstRate: 18 });
   assert.equal(x.taxable, 4500); assert.equal(x.total, 5310);
 });
+
+t('add-on prices: defaults, per-bus, per-student and one-time setup', () => {
+  const BL = B;
+  const ls = BL.addonLines(['scouts', 'bustrack', 'spoken', 'biometric'], null, { students: 300, buses: 5 });
+  const yearly = ls.filter(l => l.kind === 'subscription').reduce((t, l) => t + l.amount, 0);
+  const setup = ls.filter(l => l.kind === 'setup').reduce((t, l) => t + l.amount, 0);
+  assert.equal(yearly, 1500 + 5 * 1200 + 9000 + 3000);
+  assert.equal(setup, 2000);
+  // minimums: 3 buses when none given, Rs 5,000 for a small school's Spoken English
+  assert.equal(BL.addonLines(['bustrack'], null, {})[0].amount, 3600);
+  assert.equal(BL.addonLines(['spoken'], null, { students: 100 })[0].amount, 5000);
+  assert.deepEqual(BL.addonLines(['nothing'], null, {}), []);
+});
+
+t('add-on prices can be changed in Billing setup and bad values are cleaned', () => {
+  const BL = B;
+  const c = BL.cleanBillingConfig({ addons: { scouts: { rate: '2000' }, followup: { rate: -5 }, bustrack: { unit: 'school', rate: 999 } } }, null);
+  assert.equal(c.addons.scouts.rate, 2000);
+  assert.equal(c.addons.followup.rate, 3000 * 0 + 0); // negative becomes 0, never stored as negative
+  assert.equal(c.addons.bustrack.unit, 'bus'); // the unit cannot be changed from outside
+  assert.equal(BL.addonLines(['scouts'], c, {})[0].amount, 2000);
+  assert.equal(c.addons.helperapp.rate, 1000);
+});
+
 console.log('billing-logic: ' + n + ' passed');

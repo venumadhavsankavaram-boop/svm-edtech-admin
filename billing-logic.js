@@ -65,6 +65,24 @@ export const TIER_FEATURES = {
   college:          { parentLogin: true,  teacherLogin: true,  parentApp: true,  backups: 'nightly' },
   website_only:     { parentLogin: false, teacherLogin: false, parentApp: false, backups: 'weekly' },
 };
+// Yearly add-ons, priced per school unless noted. unit: 'school' = flat, 'student' = rate x students (minimum applies), 'bus' = rate per bus.
+// setup is a one-time fee (only Biometric needs one: installing the bridge on the school's office PC).
+export const ADDON_LABELS = {
+  scouts: 'Scouts & Guides', followup: 'Follow-up Hub', biometric: 'Biometric Attendance', bustrack: 'Bus Live Tracking',
+  appraisal: 'Teacher Appraisal', retention: 'Admissions & Retention', spoken: 'Spoken English', helperapp: 'Helper (Aya) App',
+};
+export const ADDON_KEYS = Object.keys(ADDON_LABELS);
+export const ADDON_DEFAULTS = {
+  retention: { unit: 'school',  rate: 4000, min: 0,    setup: 0 },
+  appraisal: { unit: 'school',  rate: 3000, min: 0,    setup: 0 },
+  followup:  { unit: 'school',  rate: 3000, min: 0,    setup: 0 },
+  biometric: { unit: 'school',  rate: 3000, min: 0,    setup: 2000 },
+  scouts:    { unit: 'school',  rate: 1500, min: 0,    setup: 0 },
+  helperapp: { unit: 'school',  rate: 1000, min: 0,    setup: 0 },
+  bustrack:  { unit: 'bus',     rate: 1200, min: 3000, setup: 0 },
+  spoken:    { unit: 'student', rate: 30,   min: 5000, setup: 0 },
+};
+export const ADDON_UNIT_NOTE = { school: 'per school', student: 'per student', bus: 'per bus' };
 export const STARTER_FREE_LIMIT = 100;
 export const LEGACY_PLAN_TYPES = Object.keys(PLAN_LABELS);
 Object.assign(PLAN_LABELS, TIER_LABELS);
@@ -80,6 +98,7 @@ export function defaultBillingConfig() {
     moduleYearly: Object.fromEntries(MODULE_KEYS.map(k => [k, null])),
     setupFees: { erp_selected_modules: null, erp_all_modules: null, erp_all_modules_website: null },
     tiers: JSON.parse(JSON.stringify(TIER_DEFAULTS)),
+    addons: JSON.parse(JSON.stringify(ADDON_DEFAULTS)),
     gstEnabled: false,
     gstRate: 18,
     gstin: '',
@@ -100,6 +119,12 @@ export function cleanBillingConfig(input, current) {
     const bt = (base.tiers || {})[t] || TIER_DEFAULTS[t], it = (i.tiers || {})[t] || {};
     const pick = f => (f in it ? num(it[f]) : num(bt[f]));
     out.tiers[t] = { rate: pick('rate') ?? 0, min: pick('min') ?? 0, setupRate: pick('setupRate') ?? 0, setupMin: pick('setupMin') ?? 0 };
+  }
+  out.addons = {};
+  for (const k of ADDON_KEYS) {
+    const bd = (base.addons || {})[k] || ADDON_DEFAULTS[k], id = (i.addons || {})[k] || {};
+    const pick = f => (f in id ? num(id[f]) : num(bd[f]));
+    out.addons[k] = { unit: ADDON_DEFAULTS[k].unit, rate: pick('rate') ?? 0, min: pick('min') ?? 0, setup: pick('setup') ?? 0 };
   }
   for (const p of LEGACY_PLAN_TYPES) out.setupFees[p] = i.setupFees && p in i.setupFees ? num(i.setupFees[p]) : (base.setupFees || {})[p] ?? null;
   out.gstEnabled = i.gstEnabled != null ? !!i.gstEnabled : !!base.gstEnabled;
@@ -180,6 +205,30 @@ export function priceFor({ planType, planModules, cfg, bundle, includeSetup = tr
     }
   }
   return { lines, missing, plan };
+}
+
+// Priced lines for ticked add-ons. qty is shown as the number of students or buses when the unit needs one.
+// counts: { students, buses }. A bus add-on with no bus count is priced for its minimum number of buses.
+export function addonLines(keys, cfg, counts = {}) {
+  const c = Object.assign(defaultBillingConfig(), cfg || {});
+  const out = [];
+  for (const k of Array.isArray(keys) ? keys : []) {
+    if (!ADDON_LABELS[k]) continue;
+    const a = Object.assign({}, ADDON_DEFAULTS[k], (c.addons || {})[k]), L = ADDON_LABELS[k];
+    if (a.unit === 'student') {
+      const n = Math.max(0, Math.floor(Number(counts.students) || 0));
+      const amt = Math.max(a.min, a.rate * n);
+      out.push({ kind: 'subscription', addon: k, description: 'Add-on, yearly: ' + L + ' (' + n + ' students x ' + inr(a.rate) + ', minimum ' + inr(a.min) + ')', qty: 1, rate: r2(amt), amount: r2(amt) });
+    } else if (a.unit === 'bus') {
+      const minBuses = a.rate > 0 ? Math.ceil(a.min / a.rate) : 1;
+      const n = Math.max(minBuses, Math.floor(Number(counts.buses) || 0));
+      out.push({ kind: 'subscription', addon: k, description: 'Add-on, yearly: ' + L + ' (per bus, minimum ' + inr(a.min) + ')', qty: n, rate: a.rate, amount: r2(n * a.rate) });
+    } else {
+      out.push({ kind: 'subscription', addon: k, description: 'Add-on, yearly: ' + L, qty: 1, rate: a.rate, amount: a.rate });
+    }
+    if (a.setup > 0) out.push({ kind: 'setup', addon: k, description: 'One-time setup: ' + L, qty: 1, rate: a.setup, amount: a.setup });
+  }
+  return out;
 }
 
 // Clean the lines a user typed or edited: only what is needed, amounts worked out here, never trusted from the browser.

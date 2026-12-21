@@ -16,9 +16,9 @@ t('create, edit, list and heartbeat all carry planAddons', () => {
   assert.ok(srv.includes('planAddons !== undefined ? cleanAddons(planAddons) : cleanAddons(cur.plan_addons)'), 'an edit that does not send add-ons keeps them');
   assert.ok(srv.includes('planAddons: cleanAddons(row.plan_addons)') && srv.includes('planAddons: cleanAddons(school.plan_addons)'));
 });
-t('plan rules are untouched: add-ons are not plan modules, and billing ignores them', () => {
+t('plan rules are untouched: add-ons are not plan modules, and plan pricing (priceFor) ignores them; add-ons are priced only by addonLines', () => {
   const k = /const PLAN_MODULE_KEYS = \[([^\]]*)\]/.exec(srv); assert.ok(k && !k[1].includes('scouts'));
-  assert.ok(!bl.includes('scouts') && !/planAddons/.test(bl));
+  const pfn = bl.slice(bl.indexOf('export function priceFor'), bl.indexOf('// Clean the lines a user typed')); assert.ok(!/planAddons|addon/i.test(pfn.split('export function addonLines')[0]) && !/planAddons/.test(bl));
   const pf = srv.slice(srv.indexOf('function normalizePlanFields'), srv.indexOf('function normalizePlanFields') + 900); assert.ok(!pf.includes('Addon'));
 });
 t('the school form has an Add-ons tick box that tier plans do not lock', () => {

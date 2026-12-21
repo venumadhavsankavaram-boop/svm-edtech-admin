@@ -2400,6 +2400,22 @@ const PLAN_MODULE_LABELS = {
   fees: 'Fees & Payments', attendance: 'Attendance', exams: 'Exams & Marks', accounting: 'Accounting', staff_basic: 'Staff directory & attendance', staff_payroll: 'Staff payroll', inventory: 'Inventory', hostel: 'Hostel', transport: 'Transport', library: 'Library', timetable_homework: 'Timetable & Homework', communications: 'Communications', transport_library: 'Transport + Library',
 };
 const PLAN_ADDON_LABELS = { scouts: 'Scouts & Guides', followup: 'Follow-up Hub', biometric: 'Biometric Attendance', bustrack: 'Bus Live Tracking', appraisal: 'Teacher Appraisal', retention: 'Admissions & Retention', spoken: 'Spoken English', helperapp: 'Helper (Aya) App' };
+const ADDON_DEFAULTS = { retention: { unit: 'school', rate: 4000, min: 0, setup: 0 }, appraisal: { unit: 'school', rate: 3000, min: 0, setup: 0 }, followup: { unit: 'school', rate: 3000, min: 0, setup: 0 }, biometric: { unit: 'school', rate: 3000, min: 0, setup: 2000 }, scouts: { unit: 'school', rate: 1500, min: 0, setup: 0 }, helperapp: { unit: 'school', rate: 1000, min: 0, setup: 0 }, bustrack: { unit: 'bus', rate: 1200, min: 3000, setup: 0 }, spoken: { unit: 'student', rate: 30, min: 5000, setup: 0 } };
+const ADDON_UNIT_NOTE = { school: 'per school', student: 'per student', bus: 'per bus' };
+// Priced lines for ticked add-ons (same rules as billing-logic.js addonLines). counts: { students, buses }
+function addonLinesFor(keys, counts) {
+  const c = (typeof cfgNow === 'function' ? cfgNow() : {}) || {}, out = [], inr = n => 'Rs ' + Math.round(n).toLocaleString('en-IN');
+  counts = counts || {};
+  (keys || []).forEach(k => {
+    if (!PLAN_ADDON_LABELS[k]) return;
+    const a = Object.assign({}, ADDON_DEFAULTS[k], (c.addons || {})[k]), L = PLAN_ADDON_LABELS[k];
+    if (a.unit === 'student') { const n = Math.max(0, parseInt(counts.students, 10) || 0), amt = Math.max(a.min, a.rate * n); out.push({ kind: 'subscription', description: 'Add-on, yearly: ' + L + ' (' + n + ' students x ' + inr(a.rate) + ', minimum ' + inr(a.min) + ')', qty: 1, rate: amt, amount: amt }); }
+    else if (a.unit === 'bus') { const mb = a.rate > 0 ? Math.ceil(a.min / a.rate) : 1, n = Math.max(mb, parseInt(counts.buses, 10) || 0); out.push({ kind: 'subscription', description: 'Add-on, yearly: ' + L + ' (per bus, minimum ' + inr(a.min) + ')', qty: n, rate: a.rate, amount: n * a.rate }); }
+    else out.push({ kind: 'subscription', description: 'Add-on, yearly: ' + L, qty: 1, rate: a.rate, amount: a.rate });
+    if (a.setup > 0) out.push({ kind: 'setup', description: 'One-time setup: ' + L, qty: 1, rate: a.setup, amount: a.setup });
+  });
+  return out;
+}
 function getSelectedPlanModules() {
   return Array.from(document.querySelectorAll('.plan-module-cb:checked')).map(cb => cb.value);
 }
@@ -3426,6 +3442,10 @@ function itemChoices(schoolId) {
     ['pkg:allw', 'Yearly: all modules + school website', s.defaultPriceErpAllModulesWebsite, 'subscription'],
   ] });
   out.push({ g: 'Yearly, per module', items: PRICE_MODS.map(m => ['mod:' + m, (PLAN_MODULE_LABELS[m] || m) + ', yearly', c.moduleYearly[m], 'subscription']) });
+  out.push({ g: 'Add-ons (yearly, price shown is per ' + 'school unless it says otherwise)', items: Object.keys(PLAN_ADDON_LABELS).map(k => {
+    const a = Object.assign({}, ADDON_DEFAULTS[k], ((c.addons || {})[k] || {}));
+    return ['addon:' + k, PLAN_ADDON_LABELS[k] + ', yearly' + (a.unit === 'school' ? '' : ' (' + ADDON_UNIT_NOTE[a.unit] + ')') + (a.setup > 0 ? ' + one-time setup ' + fmtMoney(a.setup) : ''), a.rate, 'subscription'];
+  }) });
   out.push({ g: 'Other', items: [
     ['agreed', 'Yearly hosting and annual maintenance (this school\'s agreed amount)', sc.billingAmount > 0 ? sc.billingAmount : null, 'subscription'],
     ['custom', 'Something else (type your own item and price)', 0, 'other'],
@@ -3443,6 +3463,13 @@ function pickItem(selId, schoolId, editor, hintEl) {
   const it = itemChoices(schoolId).flatMap(g => g.items).find(i => i[0] === val);
   el.value = '';
   if (!it) return;
+  if (val.startsWith('addon:')) {
+    const sc = (schoolsCache || []).find(x => x.id === schoolId) || {};
+    const ls = addonLinesFor([val.slice(6)], { students: sc.planStudents || sc.students });
+    el.value = ''; if (hintEl) { hintEl.style.color = ''; hintEl.textContent = ADDON_DEFAULTS[val.slice(6)].unit === 'bus' ? 'Set the Qty box to the number of buses.' : ''; }
+    ls.forEach(l => editor.add({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate }));
+    return;
+  }
   const price = Number(it[2]) || 0;
   if (hintEl) { hintEl.style.color = ''; hintEl.textContent = it[2] == null && val !== 'custom' ? 'That price is not set yet. Type it in the Rate box below, or save it once in Billing setup.' : ''; }
   editor.add({ kind: it[3], module: val.startsWith('mod:') ? val.slice(4) : undefined, description: val === 'custom' ? '' : (val === 'agreed' ? 'Yearly hosting charges and annual maintenance' : it[1].replace(/^Setup: /, 'One-time setup: ').replace(/^Yearly: /, 'Yearly subscription: ')), qty: 1, rate: price });
@@ -3655,6 +3682,8 @@ makeModal('priceModalOv', `
   <div class="grid-2" style="grid-template-columns:1fr 1fr 1fr;"><div class="field"><label>Selected modules</label><input type="number" id="pr_su_sel" min="0"></div>
   <div class="field"><label>All modules</label><input type="number" id="pr_su_all" min="0"></div>
   <div class="field"><label>All + website</label><input type="number" id="pr_su_allw" min="0"></div></div>
+  <div class="modal-sub" style="margin:10px 0 6px;"><b>Add-ons</b>, price per year (₹). "Per bus" and "per student" add-ons are multiplied; the minimum applies. Setup is charged once.</div>
+  <div id="pr_addons" style="overflow-x:auto; margin-bottom:12px;"></div>
   <details><summary style="cursor:pointer; font-size:0.82rem; color:#1F2A6B;">Schools that buy only some modules: price of each module per year</summary>
   <div class="grid-2" id="pr_mods" style="margin-top:8px;"></div></details></div>
   <div style="background:#E8F7F0; border-radius:10px; padding:12px 14px;">
@@ -3670,6 +3699,8 @@ makeModal('priceModalOv', `
   <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="pr_close">Close</button><button type="button" class="btn btn-accent" id="pr_save">Save</button></div></div>`, true);
 $('#pr_tiers').innerHTML = '<table style="width:100%; font-size:0.8rem;"><thead><tr><th style="text-align:left;">Plan</th><th>Per student / year</th><th>Yearly minimum</th><th>Setup per student</th><th>Setup minimum</th></tr></thead><tbody>' +
   TIER_KEYS.filter(k => k !== 'starter').map(k => `<tr><td>${esc(PLAN_TYPE_LABELS[k])}</td>${['rate', 'min', 'setupRate', 'setupMin'].map(f => `<td><input type="number" min="0" step="1" data-tier="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
+$('#pr_addons').innerHTML = '<table style="width:100%; font-size:0.82rem; border-collapse:collapse;"><thead><tr><th style="text-align:left;">Add-on</th><th>Price</th><th>Minimum</th><th>Setup (once)</th></tr></thead><tbody>' +
+  Object.keys(PLAN_ADDON_LABELS).map(k => `<tr><td>${esc(PLAN_ADDON_LABELS[k])} <span style="color:#6B7280;">(${esc(ADDON_UNIT_NOTE[ADDON_DEFAULTS[k].unit])})</span></td>${['rate', 'min', 'setup'].map(f => `<td><input type="number" min="0" step="1" data-addon="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
 $('#pr_mods').innerHTML = PRICE_MODS.map(m => `<div class="field"><label>${esc(PLAN_MODULE_LABELS[m] || m)}</label><input type="number" min="0" data-pm="${m}"></div>`).join('');
 function openPricingModal() {
   const s = settingsCache || {}, c = cfgNow();
@@ -3679,6 +3710,7 @@ function openPricingModal() {
   $('#pr_su_sel').value = v(c.setupFees.erp_selected_modules); $('#pr_su_all').value = v(c.setupFees.erp_all_modules); $('#pr_su_allw').value = v(c.setupFees.erp_all_modules_website);
   document.querySelectorAll('#pr_mods [data-pm]').forEach(i => { i.value = v(c.moduleYearly[i.dataset.pm]); });
   document.querySelectorAll('#pr_tiers [data-tier]').forEach(i => { i.value = v(((c.tiers || {})[i.dataset.tier] || TIER_DEFAULTS[i.dataset.tier])[i.dataset.f]); });
+  document.querySelectorAll('#pr_addons [data-addon]').forEach(i => { i.value = v(Object.assign({}, ADDON_DEFAULTS[i.dataset.addon], (c.addons || {})[i.dataset.addon])[i.dataset.f]); });
   $('#pr_gst').checked = !!c.gstEnabled; $('#pr_rate').value = c.gstRate; $('#pr_gstin').value = c.gstin || ''; $('#pr_pan').value = c.pan || '';
   $('#pr_due').value = c.dueDays; $('#pr_qv').value = c.quoteValidityDays; $('#pr_terms').value = c.terms || '';
   $('#pr_err').style.display = 'none'; openM('priceModalOv');
@@ -3688,11 +3720,12 @@ $('#pr_save').addEventListener('click', async () => {
   const s = settingsCache || {};
   const moduleYearly = {}; document.querySelectorAll('#pr_mods [data-pm]').forEach(i => { moduleYearly[i.dataset.pm] = i.value; });
   const tiers = {}; document.querySelectorAll('#pr_tiers [data-tier]').forEach(i => { (tiers[i.dataset.tier] = tiers[i.dataset.tier] || {})[i.dataset.f] = i.value; });
+  const addons = {}; document.querySelectorAll('#pr_addons [data-addon]').forEach(i => { (addons[i.dataset.addon] = addons[i.dataset.addon] || {})[i.dataset.f] = i.value; });
   try {
     settingsCache = await api('/api/settings', { method: 'PUT', body: {
       contactEmail: $('#bz_email').value, contactPhone: $('#bz_phone').value, contactWhatsapp: s.contactWhatsapp, companyName: $('#bz_name').value, companyAddress: $('#bz_addr').value, paymentDetails: $('#bz_pay').value,
       defaultPriceErpAllModules: $('#pr_all').value, defaultPriceErpAllModulesWebsite: $('#pr_allw').value,
-      billingConfig: { moduleYearly, tiers, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
+      billingConfig: { moduleYearly, tiers, addons, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
         gstEnabled: $('#pr_gst').checked, gstRate: $('#pr_rate').value, gstin: $('#pr_gstin').value, pan: $('#pr_pan').value, dueDays: $('#pr_due').value, quoteValidityDays: $('#pr_qv').value, terms: $('#pr_terms').value },
     } });
     closeM('priceModalOv'); showToast('Billing setup saved.'); renderSetupHint();
@@ -3966,17 +3999,20 @@ function obDraw() {
       <div class="modal-sub">Don't know the addresses yet? Leave them empty. You can add them later with Edit.</div>`;
   } else if (OB.step === 2) {
     const pv = OB.preview;
-    const lines = pv ? pv.lines : [];
+    const addonLn = addonLinesFor(OB.addons || [], { students: OB.students, buses: OB.buses });
+    const lines = (pv ? pv.lines : []).concat(addonLn);
     const yearly = lines.filter(l => l.kind === 'subscription').reduce((s, l) => s + l.amount, 0);
     if (OB.yearly == null) OB.yearly = yearly || '';
     b.innerHTML = `<p class="modal-sub">From your price list for <b>${esc(OB_PLANS.find(p => p[0] === OB.planType)[2])}</b>:</p>
       <table style="width:100%; font-size:0.85rem; margin-bottom:8px;"><tbody>${lines.map(l => `<tr><td>${esc(l.description)}</td><td class="r" style="text-align:right;">${money2(l.amount)}</td></tr>`).join('') || '<tr><td>No prices set yet.</td></tr>'}</tbody></table>
       ${pv && pv.missing.length ? `<div class="modal-error" style="display:block;">Not priced yet in Billing setup: ${esc(pv.missing.join(', '))}. You can still continue and type the agreed yearly amount below.</div>` : ''}
-      <div class="field"><label>Agreed yearly amount (₹). Used for every yearly renewal bill</label><input type="number" id="ob_yearly" min="0" value="${esc(OB.yearly)}"></div>
+      ${(OB.addons || []).includes('bustrack') ? `<div class="field"><label>How many school buses will use Bus Live Tracking? (₹${(Object.assign({}, ADDON_DEFAULTS.bustrack, (cfgNow().addons || {}).bustrack).rate)} per bus a year)</label><input type="number" id="ob_buses" min="0" value="${esc(OB.buses || '')}"></div>` : ''}
+      <div class="field"><label>Agreed yearly amount (₹, plan and add-ons together). Used for every yearly renewal bill</label><input type="number" id="ob_yearly" min="0" value="${esc(OB.yearly)}"></div>
       <div class="field"><label>What should I do about billing now?</label>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;"><input type="radio" name="ob_bill" value="invoice" ${OB.bill === 'invoice' ? 'checked' : ''} style="width:auto;"> Make the first bill now (setup + first year)</label>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;"><input type="radio" name="ob_bill" value="quote" ${OB.bill === 'quote' ? 'checked' : ''} style="width:auto;"> Make a quotation to send first</label>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;"><input type="radio" name="ob_bill" value="none" ${OB.bill === 'none' ? 'checked' : ''} style="width:auto;"> Nothing yet</label></div>`;
+    const bx = document.getElementById('ob_buses'); if (bx) bx.addEventListener('change', () => { OB.buses = bx.value.trim(); OB.yearly = null; obDraw(); });
   } else {
     const r = OB.result, s = r.school;
     const lines = ['VENDOR_DASHBOARD_URL=' + location.origin, 'VENDOR_SCHOOL_ID=' + s.id, 'VENDOR_API_KEY=' + s.apiKey, 'SCHOOL_PLAN=' + obPlanCode()].join('\n');
@@ -4008,7 +4044,7 @@ function obCollect() {
   const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : null; };
   if (OB.step === 0) { const st = g('ob_students'); if (st != null) OB.students = st; }
   if (OB.step === 1) { OB.name = g('ob_name'); OB.cname = g('ob_cname'); OB.phone = g('ob_phone'); OB.email = g('ob_email'); OB.gstin = g('ob_gstin'); OB.addr = g('ob_addr'); OB.erpUrl = g('ob_erpurl') || ''; const w = g('ob_weburl'); OB.webUrl = w || ''; }
-  if (OB.step === 2) { OB.yearly = g('ob_yearly'); const r = document.querySelector('input[name="ob_bill"]:checked'); if (r) OB.bill = r.value; }
+  if (OB.step === 2) { OB.yearly = g('ob_yearly'); const bu = g('ob_buses'); if (bu != null) OB.buses = bu; const r = document.querySelector('input[name="ob_bill"]:checked'); if (r) OB.bill = r.value; }
 }
 $('#ob_next').addEventListener('click', async () => {
   const err = $('#ob_err'); err.style.display = 'none';
@@ -4038,7 +4074,11 @@ $('#ob_next').addEventListener('click', async () => {
         const lines = [];
         const setup = pv ? pv.lines.find(l => l.kind === 'setup') : null;
         if (setup && setup.amount > 0) lines.push({ kind: 'setup', description: setup.description, qty: 1, rate: setup.amount });
-        if (yearly > 0) lines.push({ kind: 'subscription', description: 'Yearly subscription (' + OB_PLANS.find(p => p[0] === OB.planType)[2] + ')', qty: 1, rate: yearly });
+        const addonLn = addonLinesFor(OB.addons || [], { students: OB.students, buses: OB.buses });
+        const addonYearly = addonLn.filter(l => l.kind === 'subscription').reduce((t, l) => t + l.qty * l.rate, 0);
+        const planYearly = Math.max(0, yearly - addonYearly);
+        if (planYearly > 0) lines.push({ kind: 'subscription', description: 'Yearly subscription (' + OB_PLANS.find(p => p[0] === OB.planType)[2] + ')', qty: 1, rate: planYearly });
+        addonLn.forEach(l => lines.push({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate }));
         if (!lines.length) throw new Error('There is nothing to bill yet. Type the agreed yearly amount, or choose "Nothing yet". (The school was created.)');
         if (OB.bill === 'invoice') result.invoice = await api('/api/invoices', { method: 'POST', body: { schoolId: school.id, description: 'New school setup and first year', lines } });
         else result.quote = await api('/api/quotes', { method: 'POST', body: { schoolId: school.id, planType: OB.planType, students: OB.students || undefined, planModules: OB.modules, lines } });
