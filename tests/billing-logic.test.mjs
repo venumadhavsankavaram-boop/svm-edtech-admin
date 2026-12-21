@@ -87,4 +87,18 @@ t('College plan: Rs 100 per student, minimum 30,000 a year; setup Rs 50 per stud
   assert.equal(B.cleanBillingConfig({ tiers: { college: { rate: 90 } } }).tiers.college.min, 30000);
   assert.equal(B.cleanBillingConfig({ tiers: { complete: { rate: 71 } } }, { tiers: { complete: { rate: 70 } } }).tiers.college.rate, 100);
 });
+t('Website only is one flat yearly fee, no setup, no student count needed, and the fee can be changed', () => {
+  const cfg = B.cleanBillingConfig({});
+  assert.equal(cfg.tiers.website_only.min, 5000);
+  const r = B.priceFor({ planType: 'website_only', cfg });
+  assert.deepEqual(r.missing, []); assert.equal(r.lines.length, 1); assert.equal(r.lines[0].amount, 5000); assert.equal(r.lines[0].kind, 'subscription');
+  assert.equal(B.priceFor({ planType: 'website_only', cfg, students: 900 }).lines[0].amount, 5000);
+  assert.equal(B.priceFor({ planType: 'website_only', cfg: B.cleanBillingConfig({ tiers: { website_only: { min: 4000 } } }) }).lines[0].amount, 4000);
+  assert.equal(B.priceFor({ planType: 'website_only', cfg, includeSubscription: false }).lines.length, 0);
+  assert.deepEqual(B.TIER_MODULES.website_only, []); assert.equal(B.TIER_FEATURES.website_only.parentLogin, false);
+});
+t('a discount comes off before GST', () => {
+  const x = B.computeTotals({ lines: [{ amount: 5000 }], discount: 500, gstApplicable: true, gstRate: 18 });
+  assert.equal(x.taxable, 4500); assert.equal(x.total, 5310);
+});
 console.log('billing-logic: ' + n + ' passed');

@@ -825,6 +825,7 @@ html,body{overscroll-behavior-y:contain;}
             <option value="complete">Complete</option>
             <option value="complete_website">Complete + Website</option>
             <option value="college">College (junior or degree college)</option>
+            <option value="website_only">Website only (flat yearly fee)</option>
           </optgroup>
           <optgroup label="Older plans (existing schools)">
           <option value="erp_selected_modules">ERP — Selected Modules</option>
@@ -2380,13 +2381,14 @@ const PLAN_TYPE_LABELS = {
   complete: 'Complete',
   complete_website: 'Complete + Website',
   college: 'College (junior or degree college)',
+  website_only: 'Website only (flat yearly fee)',
   erp_selected_modules: 'ERP — Selected Modules',
   erp_all_modules: 'ERP — All Modules',
   erp_all_modules_website: 'ERP — All Modules + Website',
 };
-const TIER_KEYS = ['starter', 'basic', 'core', 'complete', 'complete_website', 'college'];
-const TIER_DEFAULTS = { starter: { rate: 0, min: 0, setupRate: 0, setupMin: 0 }, basic: { rate: 30, min: 6000, setupRate: 30, setupMin: 4000 }, core: { rate: 45, min: 9000, setupRate: 30, setupMin: 4000 }, complete: { rate: 70, min: 18000, setupRate: 40, setupMin: 6000 }, complete_website: { rate: 85, min: 25000, setupRate: 50, setupMin: 10000 }, college: { rate: 100, min: 30000, setupRate: 50, setupMin: 15000 } };
-const TIER_MODULES = { starter: ['fees','attendance','communications'], basic: ['fees','attendance','exams','communications'], core: ['fees','attendance','exams','communications','timetable_homework','staff_basic'], complete: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'], complete_website: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'], college: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'] };
+const TIER_KEYS = ['starter', 'basic', 'core', 'complete', 'complete_website', 'college', 'website_only'];
+const TIER_DEFAULTS = { website_only: { rate: 0, min: 5000, setupRate: 0, setupMin: 0 }, starter: { rate: 0, min: 0, setupRate: 0, setupMin: 0 }, basic: { rate: 30, min: 6000, setupRate: 30, setupMin: 4000 }, core: { rate: 45, min: 9000, setupRate: 30, setupMin: 4000 }, complete: { rate: 70, min: 18000, setupRate: 40, setupMin: 6000 }, complete_website: { rate: 85, min: 25000, setupRate: 50, setupMin: 10000 }, college: { rate: 100, min: 30000, setupRate: 50, setupMin: 15000 } };
+const TIER_MODULES = { website_only: [], starter: ['fees','attendance','communications'], basic: ['fees','attendance','exams','communications'], core: ['fees','attendance','exams','communications','timetable_homework','staff_basic'], complete: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'], complete_website: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'], college: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'] };
 // Yearly and one-time setup for a per-student plan: the larger of the minimum and rate x students.
 function tierPrice(tier, n) {
   const c = (typeof cfgNow === 'function' ? cfgNow() : {}) || {};
@@ -2413,7 +2415,7 @@ function updatePlanModulesUI() {
   const planType = $('#fPlanType').value;
   const isTier = TIER_KEYS.includes(planType);
   const allModules = planType === 'erp_all_modules' || planType === 'erp_all_modules_website';
-  $('#planStudentsField').style.display = isTier ? 'block' : 'none';
+  $('#planStudentsField').style.display = isTier && planType !== 'website_only' ? 'block' : 'none';
   if (isTier) setPlanModules(TIER_MODULES[planType]);
   document.querySelectorAll('.plan-module-cb').forEach(cb => {
     if (allModules) cb.checked = true;
@@ -2424,6 +2426,7 @@ function updatePlanModulesUI() {
 function updatePlanStudentsHint() {
   const planType = $('#fPlanType').value, h = $('#planStudentsHint');
   if (!TIER_KEYS.includes(planType)) { h.textContent = ''; return; }
+  if (planType === 'website_only') { h.textContent = ''; return; }
   const n = parseInt($('#fPlanStudents').value, 10) || 0;
   if (!n) { h.textContent = ''; return; }
   if (planType === 'starter') { h.textContent = n <= 100 ? 'Free: no setup and no yearly fee.' : 'Starter is free only up to 100 students. Choose a paid plan.'; return; }
@@ -2439,7 +2442,7 @@ function applyPlanDefaults() {
   $('#fBillingPlan').value = PLAN_TYPE_LABELS[planType] || '';
   if (TIER_KEYS.includes(planType)) {
     const n = parseInt($('#fPlanStudents').value, 10) || 0;
-    $('#fBillingAmount').value = n && !(planType === 'starter') ? tierPrice(planType, n).yearly : (planType === 'starter' ? 0 : '');
+    $('#fBillingAmount').value = (n || planType === 'website_only') && !(planType === 'starter') ? tierPrice(planType, n).yearly : (planType === 'starter' ? 0 : '');
     return;
   }
   if (planType === 'erp_all_modules' && settingsCache.defaultPriceErpAllModules != null) {
@@ -3464,7 +3467,7 @@ makeModal('invModalOv', `
   <div id="invM_lines"></div>
   <div class="field" style="margin:10px 0 14px;"><select id="invM_pick" style="width:100%; padding:9px 11px; border:1.5px solid var(--border); border-radius:8px; font-size:0.85rem;"></select></div>
   <div class="grid-2">
-    <div class="field"><label>Discount (₹)</label><input type="number" id="invM_disc" min="0" step="0.01" value="0"></div>
+    <div class="field"><label>Discount (₹)</label><input type="number" id="invM_disc" min="0" step="0.01" value="0"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;" data-discbtns="invM"><button type="button" class="btn btn-light" data-pct="5">5%</button><button type="button" class="btn btn-light" data-pct="10">10%</button><button type="button" class="btn btn-light" data-pct="15">15%</button><button type="button" class="btn btn-light" data-pct="0">No discount</button></div><small id="invM_discnote" style="display:block;margin-top:4px;color:#6b6f85;"></small></div>
     <div class="field"><label>Service period (yearly items)</label><div style="display:flex; gap:6px;"><input type="date" id="invM_ts"><input type="date" id="invM_te"></div></div>
   </div>
   <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="invM_gst" style="width:auto;"> Charge GST on this invoice</label>
@@ -3476,8 +3479,20 @@ makeModal('invModalOv', `
       <button type="button" class="btn btn-danger" id="invM_del" style="display:none;">Delete</button>
       <button type="button" class="btn btn-light" id="invM_cancelInv" style="display:none;">Cancel invoice</button></div>
     <div class="right"><button type="button" class="btn btn-light" id="invM_close">Close</button><button type="button" class="btn btn-accent" id="invM_save">Save</button></div></div>`, true);
+/* Quick discount buttons: the % is worked out on the items total (before GST) and written into the Discount box, which stays editable for any custom amount. */
+function wireDiscountButtons(pre, getLines, discId) {
+  const host = document.querySelector('[data-discbtns="' + pre + '"]'); if (!host) return;
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button[data-pct]'); if (!b) return;
+    const pct = Number(b.dataset.pct) || 0, sub = calcTotals(getLines(), 0, false, 0).subtotal;
+    const amt = Math.round(sub * pct) / 100;
+    $('#' + discId).value = amt; $('#' + discId).dispatchEvent(new Event('input', { bubbles: true }));
+    $('#' + pre + '_discnote').textContent = pct ? pct + '% off ₹' + sub.toLocaleString('en-IN') + ' = ₹' + amt.toLocaleString('en-IN') + ' discount' : '';
+  });
+}
 let editingInv = null;
 const invEditor = makeLinesEditor($('#invM_lines'), () => invTotals());
+wireDiscountButtons('invM', () => invEditor.get(), 'invM_disc');
 function invTotals() {
   const t = calcTotals(invEditor.get(), $('#invM_disc').value, $('#invM_gst').checked, $('#invM_rate').value);
   $('#invM_gstrow').style.display = $('#invM_gst').checked ? 'grid' : 'none';
@@ -3745,7 +3760,7 @@ makeModal('qtModalOv', `
   <div style="margin-bottom:8px;"><button type="button" class="btn btn-light btn-sm" id="qt_fill">Fill from price list</button></div>
   <div id="qt_lines"></div>
   <div class="field" style="margin:10px 0 12px;"><select id="qt_pick" style="width:100%; padding:9px 11px; border:1.5px solid var(--border); border-radius:8px; font-size:0.85rem;"></select></div>
-  <div class="grid-2"><div class="field"><label>Discount (₹)</label><input type="number" id="qt_disc" min="0" step="0.01" value="0"></div><div class="field"><label>Valid until</label><input type="date" id="qt_valid"></div></div>
+  <div class="grid-2"><div class="field"><label>Discount (₹)</label><input type="number" id="qt_disc" min="0" step="0.01" value="0"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;" data-discbtns="qt"><button type="button" class="btn btn-light" data-pct="5">5%</button><button type="button" class="btn btn-light" data-pct="10">10%</button><button type="button" class="btn btn-light" data-pct="15">15%</button><button type="button" class="btn btn-light" data-pct="0">No discount</button></div><small id="qt_discnote" style="display:block;margin-top:4px;color:#6b6f85;"></small></div><div class="field"><label>Valid until</label><input type="date" id="qt_valid"></div></div>
   <div class="grid-2"><div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="qt_gst" style="width:auto;"> Add GST</label></div><div class="field" id="qt_ratewrap"><input type="number" id="qt_rate" min="0" max="28" step="0.01" placeholder="GST %"></div></div>
   <div class="field" id="qt_statusrow"><label>Status</label><select id="qt_status"><option value="draft">Draft</option><option value="sent">Sent to school</option><option value="accepted">Accepted</option><option value="declined">Declined</option></select></div>
   <div class="box" id="qt_tot" style="background:#F5F5FB; border-radius:8px; padding:10px 12px; font-size:0.85rem;"></div>
@@ -3755,6 +3770,7 @@ makeModal('qtModalOv', `
 let editingQuote = null;
 const qtEditor = makeLinesEditor($('#qt_lines'), () => qtTotals());
 $('#qt_mods').innerHTML = PRICE_MODS.map(m => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" class="qt-mod" value="${m}" style="width:auto;"> ${esc(PLAN_MODULE_LABELS[m] || m)}</label>`).join('');
+wireDiscountButtons('qt', () => qtEditor.get(), 'qt_disc');
 function qtTotals() {
   const on = $('#qt_gst').checked;
   $('#qt_ratewrap').style.visibility = on ? 'visible' : 'hidden';
@@ -3765,7 +3781,7 @@ function qtTotals() {
 function qtPlanUi() {
   const p = $('#qt_plan').value;
   $('#qt_modsrow').style.display = p === 'erp_selected_modules' ? 'block' : 'none';
-  $('#qt_studrow').style.display = TIER_KEYS.includes(p) ? 'block' : 'none';
+  $('#qt_studrow').style.display = TIER_KEYS.includes(p) && p !== 'website_only' ? 'block' : 'none';
 }
 $('#qt_plan').addEventListener('change', qtPlanUi);
 $('#qt_school').addEventListener('change', () => {
@@ -3885,6 +3901,7 @@ const OB_PLANS = [
   ['core', '📗', 'Core', 'Basic plus teacher app, timetable and homework. The most popular.'],
   ['complete', '🏫', 'Complete', 'Every module (accounting, payroll, transport, hostel, library, inventory) and the parent app.'],
   ['complete_website', '🌐', 'Complete + Website', 'Everything in Complete, plus the school website and managed backups.'],
+  ['website_only', '🌍', 'Website only', 'Just the school website: hosting, SSL padlock, backup and small updates, one flat yearly fee. The ERP can be added later.'],
   ['college', '🎓', 'College', 'Junior or degree college: every module, college wording, parent and student app, no website. About Rs 100 per student per year; the final price is agreed in the quote.'],
   ['erp_all_modules_website', '🌐', 'Website + complete ERP', 'The school website and every ERP module. The usual package.'],
   ['erp_all_modules', '🏫', 'Complete ERP only', 'Every ERP module, no website.'],
@@ -3925,7 +3942,7 @@ function obDraw() {
       KIND_KEYS.map(k => `<div class="ob-kind ${OB.kind === k ? 'on' : ''}" data-obk="${k}"><b>${OB_KIND_INFO[k][0]} ${OB_KIND_INFO[k][1]}</b><small>${OB_KIND_INFO[k][2]}</small></div>`).join('') + '</div>' +
       '<p class="modal-sub">What did they choose? Everything after this fills itself in from your answer.</p>' +
       obPlansFor(OB.kind).map(p => `<div data-obp="${p[0]}" style="cursor:pointer; border:2px solid ${OB.planType === p[0] ? '#A85F0B' : '#E3E5EF'}; background:${OB.planType === p[0] ? '#FFF6E3' : '#fff'}; border-radius:12px; padding:12px 14px; margin-bottom:10px;"><b>${p[1]} ${p[2]}</b><div class="modal-sub" style="margin:2px 0 0;">${p[3]}</div></div>`).join('') +
-      (TIER_KEYS.includes(OB.planType) ? '<div class="field"><label>How many students does the school have? (the fees are worked out from this)</label><input type="number" id="ob_students" min="1" value="' + esc(OB.students || '') + '"><div class="modal-sub" style="margin:4px 0 0;">Modules switch on by themselves for this plan: ' + TIER_MODULES[OB.planType].map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') + '.</div></div>' : '') +
+      (TIER_KEYS.includes(OB.planType) && OB.planType !== 'website_only' ? '<div class="field"><label>How many students does the school have? (the fees are worked out from this)</label><input type="number" id="ob_students" min="1" value="' + esc(OB.students || '') + '"><div class="modal-sub" style="margin:4px 0 0;">Modules switch on by themselves for this plan: ' + TIER_MODULES[OB.planType].map(m => esc(PLAN_MODULE_LABELS[m] || m)).join(', ') + '.</div></div>' : '') +
       (OB.planType === 'erp_selected_modules' ? '<div class="field"><label>Tick the modules they bought (Students, fees basics, reports and users are always included)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:0.85rem;">' +
         PRICE_MODS.map(m => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" data-obm="${m}" ${OB.modules.includes(m) ? 'checked' : ''} style="width:auto;"> ${esc(PLAN_MODULE_LABELS[m] || m)}</label>`).join('') + '</div></div>' : '') +
       '<div class="field"><label>Optional add-ons (tick only what this school bought; leave empty if none)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:0.85rem;">' +
@@ -3995,7 +4012,7 @@ $('#ob_next').addEventListener('click', async () => {
     obCollect();
     if (OB.step === 0) {
       if (OB.planType === 'erp_selected_modules' && !OB.modules.length) throw new Error('Tick at least one module.');
-      if (TIER_KEYS.includes(OB.planType) && !(parseInt(OB.students, 10) > 0)) throw new Error('Type the number of students.');
+      if (TIER_KEYS.includes(OB.planType) && OB.planType !== 'website_only' && !(parseInt(OB.students, 10) > 0)) throw new Error('Type the number of students.');
       if (OB.planType === 'starter' && parseInt(OB.students, 10) > 100) throw new Error('Starter is free only up to 100 students. Choose a paid plan.');
       OB.step = 1; obDraw();
     } else if (OB.step === 1) {

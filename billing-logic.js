@@ -29,6 +29,7 @@ export const TIER_LABELS = {
   complete: 'Complete',
   complete_website: 'Complete + Website',
   college: 'College (junior or degree college)',
+  website_only: 'Website only (flat yearly fee)',
 };
 export const TIER_KEYS = Object.keys(TIER_LABELS);
 export const TIER_DEFAULTS = {
@@ -39,6 +40,8 @@ export const TIER_DEFAULTS = {
   complete_website: { rate: 85, min: 25000, setupRate: 50, setupMin: 10000 },
   // Junior and degree colleges: one list, every module, no website. The final price is agreed in the written quote.
   college: { rate: 100, min: 30000, setupRate: 50, setupMin: 15000 },
+  // A school that has only the website (hosting, SSL, backup, small updates): one flat yearly fee, no per-student part, no setup fee.
+  website_only: { rate: 0, min: 5000, setupRate: 0, setupMin: 0 },
 };
 // Which ERP modules each plan switches on (the school's ERP reads plan_modules).
 const CORE_SET = ['fees', 'attendance', 'exams', 'communications'];
@@ -50,6 +53,7 @@ export const TIER_MODULES = {
   complete: Object.keys(MODULE_LABELS),
   complete_website: Object.keys(MODULE_LABELS),
   college: Object.keys(MODULE_LABELS),
+  website_only: [],
 };
 // Logins and apps each plan includes (the standard). A role not in the plan gets no login; connected screens disappear.
 export const TIER_FEATURES = {
@@ -59,6 +63,7 @@ export const TIER_FEATURES = {
   complete:         { parentLogin: true,  teacherLogin: true,  parentApp: true,  backups: 'nightly' },
   complete_website: { parentLogin: true,  teacherLogin: true,  parentApp: true,  backups: 'nightly' },
   college:          { parentLogin: true,  teacherLogin: true,  parentApp: true,  backups: 'nightly' },
+  website_only:     { parentLogin: false, teacherLogin: false, parentApp: false, backups: 'weekly' },
 };
 export const STARTER_FREE_LIMIT = 100;
 export const LEGACY_PLAN_TYPES = Object.keys(PLAN_LABELS);
@@ -137,13 +142,18 @@ export function priceFor({ planType, planModules, cfg, bundle, includeSetup = tr
   const plan = PLAN_TYPES.includes(planType) ? planType : null;
   if (!plan) return { lines, missing: ['plan'], plan: null };
   if (isTier(plan)) {
-    const n = Math.floor(Number(students) || 0);
+    let n = Math.floor(Number(students) || 0);
+    if (plan === 'website_only') n = Math.max(1, n); // a flat fee: the student count does not matter
     if (n < 1) return { lines, missing: ['number of students'], plan };
     if (plan === 'starter') {
       if (n > STARTER_FREE_LIMIT) return { lines, missing: ['Starter is free only up to ' + STARTER_FREE_LIMIT + ' students; choose a paid plan'], plan };
       return { lines, missing, plan };
     }
     const a = tierAmounts(plan, n, c), L = TIER_LABELS[plan];
+    if (plan === 'website_only') {
+      if (includeSubscription) lines.push({ kind: 'subscription', description: 'Yearly website hosting and care: hosting, SSL padlock, backup and small updates', qty: 1, rate: a.yearly, amount: a.yearly });
+      return { lines, missing, plan };
+    }
     if (includeSetup) lines.push({ kind: 'setup', description: 'One-time setup and onboarding, ' + L + ' (' + n + ' students x ' + inr(a.t.setupRate) + ', minimum ' + inr(a.t.setupMin) + ')', qty: 1, rate: a.setup, amount: a.setup });
     if (includeSubscription) lines.push({ kind: 'subscription', description: 'Yearly subscription, ' + L + ' (' + n + ' students x ' + inr(a.t.rate) + ', minimum ' + inr(a.t.min) + ')', qty: 1, rate: a.yearly, amount: a.yearly });
     return { lines, missing, plan };
