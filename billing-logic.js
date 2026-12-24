@@ -244,6 +244,100 @@ export function addonLines(keys, cfg, counts = {}) {
   return out;
 }
 
+// The Quote Calculator: one place that works out a whole quotation from the student count and what is ticked.
+// input: { plan, students, addons[], buses, lock3, addonBundle, website: { on, amount, domain }, extraDiscount }
+// Returns the quotation lines (setup and yearly), every discount as its own row, a "how it was worked out" note per row,
+// warnings, and the figures a school asks about: first-year total, yearly after that, and the 3-year total when locked.
+// Nothing here guesses: a missing price is a warning, never a made-up number.
+export const LOCK_PERCENT = 10;
+export const ADDON_BUNDLE_MIN = 3;
+export const ADDON_BUNDLE_PERCENT = 10;
+export function quoteCalc(input, cfg) {
+  const c = Object.assign(defaultBillingConfig(), cfg || {});
+  const i = input || {};
+  const plan = isTier(i.plan) ? i.plan : null;
+  const students = Math.max(0, Math.floor(Number(i.students) || 0));
+  const lines = [], rows = [], warnings = [];
+  const inrf = n => 'Rs ' + Math.round(n).toLocaleString('en-IN');
+  const out = { plan, students, lines, rows, warnings, planYearly: 0, planSetup: 0, addonYearly: 0, addonSetup: 0, websiteYearly: 0, lockDiscount: 0, bundleDiscount: 0, extraDiscount: 0, discount: 0, subtotal: 0, firstYear: 0, yearlyAfter: 0, threeYear: null, discountNote: '' };
+  if (!plan) { warnings.push('Choose a plan first.'); return out; }
+  if (plan !== 'website_only' && students < 1) { warnings.push('Enter the number of students.'); return out; }
+  const websiteIncluded = plan === 'complete_website';
+  const W = i.website || {};
+  const domain = W.domain !== false;
+  const webDesc = 'Yearly website care: hosting' + (domain ? ', domain name' : '') + ', SSL padlock, backup and small updates';
+  const webAmount = W.amount != null && W.amount !== '' && !isNaN(Number(W.amount)) ? Math.max(0, r2(W.amount)) : null;
+  // 1. the plan
+  if (plan === 'website_only') {
+    const t = Object.assign({}, TIER_DEFAULTS.website_only, (c.tiers || {}).website_only);
+    const y = webAmount != null ? webAmount : t.min;
+    lines.push({ kind: 'subscription', description: webDesc, qty: 1, rate: y, amount: y });
+    out.planYearly = y; rows.push({ label: 'Website, hosting and domain, yearly', amount: y, note: webAmount != null ? 'Price you entered' : 'Price list, website only' });
+  } else if (plan === 'starter') {
+    if (students > STARTER_FREE_LIMIT) { warnings.push('Starter is only for up to ' + STARTER_FREE_LIMIT + ' students. Choose a paid plan.'); return out; }
+    const t = Object.assign({}, TIER_DEFAULTS.starter, (c.tiers || {}).starter);
+    if (!(t.min > 0)) warnings.push('Starter is free in your price list, but svmedtech.com says Rs 3,000 a year. Change it in Billing setup if the website is right.');
+    lines.push({ kind: 'subscription', description: 'Yearly subscription, Starter (up to ' + STARTER_FREE_LIMIT + ' students)', qty: 1, rate: t.min, amount: t.min });
+    out.planYearly = t.min; rows.push({ label: 'Starter, yearly', amount: t.min, note: 'Up to ' + STARTER_FREE_LIMIT + ' students, free setup' });
+  } else {
+    const a = tierAmounts(plan, students, c), L = TIER_LABELS[plan];
+    const yRaw = a.t.rate * students, sRaw = a.t.setupRate * students;
+    out.planYearly = a.yearly; out.planSetup = a.setup;
+    lines.push({ kind: 'setup', description: 'One-time setup and onboarding, ' + L + ' (' + students + ' students x ' + inrf(a.t.setupRate) + ', minimum ' + inrf(a.t.setupMin) + ')', qty: 1, rate: a.setup, amount: a.setup });
+    lines.push({ kind: 'subscription', description: 'Yearly subscription, ' + L + ' (' + students + ' students x ' + inrf(a.t.rate) + ', minimum ' + inrf(a.t.min) + ')', qty: 1, rate: a.yearly, amount: a.yearly });
+    rows.push({ label: L + ', yearly', amount: a.yearly, note: students + ' x ' + inrf(a.t.rate) + ' = ' + inrf(yRaw) + (yRaw < a.t.min ? ', below the minimum ' + inrf(a.t.min) + ', so the minimum applies' : '') });
+    rows.push({ label: L + ', setup (one time)', amount: a.setup, note: students + ' x ' + inrf(a.t.setupRate) + ' = ' + inrf(sRaw) + (sRaw < a.t.setupMin ? ', below the minimum ' + inrf(a.t.setupMin) + ', so the minimum applies' : '') });
+  }
+  // 2. website, hosting and domain as a separate line (not for plans that already include a website, or when the plan is the website itself)
+  if (plan !== 'website_only') {
+    if (W.on && websiteIncluded) warnings.push('Complete + Website already includes the school website, so no separate website line is added. Write in the quote who pays the yearly domain renewal.');
+    else if (W.on) {
+      const t = Object.assign({}, TIER_DEFAULTS.website_only, (c.tiers || {}).website_only);
+      const y = webAmount != null ? webAmount : t.min;
+      out.websiteYearly = y;
+      lines.push({ kind: 'subscription', description: webDesc, qty: 1, rate: y, amount: y });
+      rows.push({ label: 'Website, hosting and domain, yearly', amount: y, note: webAmount != null ? 'Price you entered' : 'Price list, website only' });
+    }
+  }
+  // 3. add-ons
+  const keys = (Array.isArray(i.addons) ? i.addons : []).filter(k => ADDON_LABELS[k]);
+  const al = addonLines(keys, c, { students, buses: i.buses });
+  for (const l of al) {
+    lines.push(l);
+    if (l.kind === 'setup') out.addonSetup += l.amount; else out.addonYearly += l.amount;
+    rows.push({ label: l.description.replace(/^Add-on, yearly: /, 'Add-on: ').replace(/^One-time setup: /, 'Add-on setup (one time): '), amount: l.amount, note: l.qty > 1 ? l.qty + ' x ' + inrf(l.rate) : '' });
+  }
+  out.addonYearly = r2(out.addonYearly); out.addonSetup = r2(out.addonSetup);
+  // 4. discounts. The 3-year lock is 10% of the plan's yearly fee only; setup is never discounted. The add-on discount is 10% of the add-ons' yearly fees when 3 or more are taken.
+  const lockOn = !!i.lock3 && plan !== 'website_only' && plan !== 'starter';
+  if (lockOn) { out.lockDiscount = r2(out.planYearly * LOCK_PERCENT / 100); }
+  if (i.lock3 && !lockOn) warnings.push('The 3-year lock applies to the per-student ERP plans, so it was left out.');
+  const bundleOn = i.addonBundle !== false && keys.length >= ADDON_BUNDLE_MIN;
+  if (bundleOn) out.bundleDiscount = r2(out.addonYearly * ADDON_BUNDLE_PERCENT / 100);
+  out.extraDiscount = Math.max(0, r2(i.extraDiscount));
+  const subtotal = r2(lines.reduce((s, l) => s + l.amount, 0));
+  out.subtotal = subtotal;
+  const disc = r2(Math.min(subtotal, out.lockDiscount + out.bundleDiscount + out.extraDiscount));
+  out.discount = disc;
+  const bits = [];
+  if (out.lockDiscount) bits.push('3-year lock: ' + LOCK_PERCENT + '% off the yearly plan fee (' + inrf(out.planYearly) + ') = ' + inrf(out.lockDiscount));
+  if (out.bundleDiscount) bits.push(ADDON_BUNDLE_PERCENT + '% off ' + keys.length + ' add-ons (' + inrf(out.addonYearly) + ') = ' + inrf(out.bundleDiscount));
+  if (out.extraDiscount) bits.push('Extra discount ' + inrf(out.extraDiscount));
+  out.discountNote = bits.join('; ');
+  if (out.lockDiscount) rows.push({ label: '3-year lock discount', amount: -out.lockDiscount, note: LOCK_PERCENT + '% of the yearly plan fee ' + inrf(out.planYearly) + '. Setup is not discounted' });
+  if (out.bundleDiscount) rows.push({ label: 'Add-on discount', amount: -out.bundleDiscount, note: ADDON_BUNDLE_PERCENT + '% of the add-ons ' + inrf(out.addonYearly) + ' (' + keys.length + ' add-ons taken)' });
+  if (out.extraDiscount) rows.push({ label: 'Extra discount', amount: -out.extraDiscount, note: 'Entered by you' });
+  // 5. the figures a school asks about
+  out.firstYear = r2(subtotal - disc);
+  const setupTotal = r2(out.planSetup + out.addonSetup);
+  const yearlyGross = r2(out.planYearly + out.addonYearly + out.websiteYearly);
+  out.yearlyAfter = r2(yearlyGross - out.lockDiscount - out.bundleDiscount);
+  if (lockOn) out.threeYear = r2(setupTotal + out.yearlyAfter * 3);
+  out.setupTotal = setupTotal;
+  if (disc >= subtotal && subtotal > 0) warnings.push('Discounts are as large as the total.');
+  return out;
+}
+
 // Clean the lines a user typed or edited: only what is needed, amounts worked out here, never trusted from the browser.
 export function cleanLines(lines) {
   const out = [];

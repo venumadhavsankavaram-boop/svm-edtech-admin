@@ -137,4 +137,61 @@ t('signatory: name, title and signature/seal images are kept only when they are 
   assert.equal(B.cleanBillingConfig({}, null).signatoryName, 'Venu Madhav Sankavaram');
 });
 
+// ---- Quote calculator (180 students, the Sun Rise example) ----
+t('calculator: 180 students, each plan applies its yearly and setup minimum', () => {
+  const f = (plan, o) => B.quoteCalc(Object.assign({ plan, students: 180 }, o || {}), null);
+  const b = f('basic'), c = f('core'), cp = f('complete'), cw = f('complete_website');
+  assert.deepEqual([b.planYearly, b.planSetup], [6000, 5400]);
+  assert.deepEqual([c.planYearly, c.planSetup], [9000, 5400]);
+  assert.deepEqual([cp.planYearly, cp.planSetup], [18000, 7200]);
+  assert.deepEqual([cw.planYearly, cw.planSetup], [25000, 10000]);
+  assert.equal(cw.firstYear, 35000); assert.equal(cw.yearlyAfter, 25000);
+});
+t('calculator: the 3-year lock takes 10% off the yearly fee only, never the setup', () => {
+  const r = B.quoteCalc({ plan: 'complete_website', students: 180, lock3: true }, null);
+  assert.equal(r.lockDiscount, 2500); assert.equal(r.firstYear, 32500); assert.equal(r.yearlyAfter, 22500); assert.equal(r.threeYear, 10000 + 22500 * 3);
+  const w = B.quoteCalc({ plan: 'website_only', lock3: true, website: { amount: 6000 } }, null);
+  assert.equal(w.lockDiscount, 0); assert.ok(w.warnings.length, 'the lock is not applied to the website-only fee, and it says so');
+});
+t('calculator: website-only is a flat fee you can set, with or without the domain wording', () => {
+  const w = B.quoteCalc({ plan: 'website_only', website: { amount: 6000 } }, null);
+  assert.equal(w.firstYear, 6000); assert.equal(w.yearlyAfter, 6000); assert.ok(/domain name/.test(w.lines[0].description));
+  assert.ok(!/domain name/.test(B.quoteCalc({ plan: 'website_only', website: { amount: 6000, domain: false } }, null).lines[0].description));
+  assert.equal(B.quoteCalc({ plan: 'website_only' }, null).firstYear, 5000, 'without a typed price it uses the price list');
+});
+t('calculator: a website line is added to other plans, but not to Complete + Website, which already has one', () => {
+  const k = B.quoteCalc({ plan: 'core', students: 180, website: { on: true, amount: 6000 } }, null);
+  assert.equal(k.websiteYearly, 6000); assert.equal(k.firstYear, 9000 + 5400 + 6000);
+  const cw = B.quoteCalc({ plan: 'complete_website', students: 180, website: { on: true, amount: 6000 } }, null);
+  assert.equal(cw.websiteYearly, 0); assert.ok(cw.warnings.length);
+});
+t('calculator: add-ons, the 10% add-on discount from the third add-on, and bus minimum', () => {
+  const two = B.quoteCalc({ plan: 'core', students: 180, addons: ['scouts', 'followup'] }, null);
+  assert.equal(two.bundleDiscount, 0);
+  const three = B.quoteCalc({ plan: 'core', students: 180, addons: ['scouts', 'followup', 'retention'] }, null);
+  assert.equal(three.addonYearly, 8500); assert.equal(three.bundleDiscount, 850);
+  assert.equal(B.quoteCalc({ plan: 'core', students: 180, addons: ['scouts', 'followup', 'retention'], addonBundle: false }, null).bundleDiscount, 0);
+  const bus = B.quoteCalc({ plan: 'core', students: 180, addons: ['bustrack'], buses: 2 }, null);
+  assert.equal(bus.addonYearly, 3600, 'two buses are still charged the 3-bus minimum');
+  assert.equal(B.quoteCalc({ plan: 'core', students: 180, addons: ['biometric'] }, null).addonSetup, 2000);
+});
+t('calculator: nothing is guessed, bad input gives a warning and no price', () => {
+  assert.ok(B.quoteCalc({ plan: 'core', students: 0 }, null).warnings.length);
+  assert.ok(B.quoteCalc({}, null).warnings.length);
+  assert.equal(B.quoteCalc({ plan: 'starter', students: 180 }, null).lines.length, 0);
+  assert.ok(B.quoteCalc({ plan: 'bogus', students: 50 }, null).warnings.length);
+});
+t('calculator: prices follow the price list when you change it (market change)', () => {
+  const cfg = B.cleanBillingConfig({ tiers: { core: { rate: 50, min: 10000, setupRate: 33, setupMin: 4400 } } }, null);
+  const r = B.quoteCalc({ plan: 'core', students: 180 }, cfg);
+  assert.equal(r.planYearly, 10000); assert.equal(r.planSetup, 5940);
+  const addon = B.cleanBillingConfig({ addons: { scouts: { rate: 1650 } } }, null);
+  assert.equal(B.quoteCalc({ plan: 'core', students: 180, addons: ['scouts'] }, addon).addonYearly, 1650);
+});
+t('calculator: extra discount is first year only and never goes below zero', () => {
+  const r = B.quoteCalc({ plan: 'core', students: 180, extraDiscount: 500 }, null);
+  assert.equal(r.firstYear, 9000 + 5400 - 500); assert.equal(r.yearlyAfter, 9000);
+  assert.equal(B.quoteCalc({ plan: 'core', students: 180, extraDiscount: 99999999 }, null).firstYear, 0);
+});
+
 console.log('billing-logic: ' + n + ' passed');

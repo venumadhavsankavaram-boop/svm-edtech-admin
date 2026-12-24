@@ -1576,6 +1576,23 @@ app.post('/api/billing/price-preview', async (req, res) => {
   }
 });
 
+// ----- Quote calculator: works out a whole quotation from the student count and what is ticked (rules live in billing-logic.js) -----
+app.post('/api/billing/quote-calc', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const { cfg } = await getBillingSettings();
+    const calc = BL.quoteCalc({ plan: b.plan, students: b.students, addons: b.addons, buses: b.buses, lock3: !!b.lock3, addonBundle: b.addonBundle !== false, website: b.website || {}, extraDiscount: b.extraDiscount }, cfg);
+    const fig = figures({ lines: calc.lines, discount: calc.discount, gstApplicable: b.gst != null ? !!b.gst : null, gstRate: b.gstRate, cfg });
+    // GST, when switched on, is worked out on the first-year amount after discount, and on the yearly amount after that.
+    const rate = fig.gstApplicable ? Number(fig.gstRate) || 0 : 0;
+    const gstFirst = BL.r2(calc.firstYear * rate / 100), gstYearly = BL.r2(calc.yearlyAfter * rate / 100);
+    return res.status(200).json({ calc, gstApplicable: fig.gstApplicable, gstRate: fig.gstApplicable ? rate : null, gstFirst, gstYearly, totalFirst: BL.r2(calc.firstYear + gstFirst), totalYearly: BL.r2(calc.yearlyAfter + gstYearly), gstConfigured: !!cfg.gstEnabled, config: { tiers: cfg.tiers, addons: cfg.addons } });
+  } catch (err) {
+    console.error('quote calc error:', err);
+    return res.status(500).json({ error: 'Something went wrong on the server.' });
+  }
+});
+
 // ----- Renewal: one click per onboarded school -----
 // Builds one renewal invoice for a school. Returns { invoice } or { error, status }. Used by the button and by the daily automatic run.
 async function buildRenewal(school, opts = {}) {

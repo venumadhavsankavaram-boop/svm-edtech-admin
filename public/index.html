@@ -676,7 +676,7 @@ html,body{overscroll-behavior-y:contain;}
       <div class="panel">
         <div class="panel-head">
           <h2>Quotations</h2>
-          <div style="display:flex; gap:8px;"><button class="btn btn-light" id="btnPricingQ" onclick="document.getElementById('btnPricing').click()">Billing setup</button><button class="btn btn-accent" id="btnAddQuote">+ New Quotation</button></div>
+          <div style="display:flex; gap:8px;"><button class="btn btn-light" id="btnPricingQ" onclick="document.getElementById('btnPricing').click()">Billing setup</button><button class="btn btn-light" id="btnQuoteCalc">Quote calculator</button><button class="btn btn-accent" id="btnAddQuote">+ New Quotation</button></div>
         </div>
         <div id="quotesTableWrap"></div>
       </div>
@@ -3743,6 +3743,17 @@ makeModal('priceModalOv', `
   <div class="field"><label>All + website</label><input type="number" id="pr_su_allw" min="0"></div></div>
   <div class="modal-sub" style="margin:10px 0 6px;"><b>Add-ons</b>, price per year (₹). "Per bus" and "per student" add-ons are multiplied; the minimum applies. Setup is charged once.</div>
   <div id="pr_addons" style="overflow-x:auto; margin-bottom:12px;"></div>
+  <div style="background:#fff; border:1.5px dashed #F5A623; border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+    <div style="font-weight:600; font-size:0.85rem; color:#A85F0B;">Market price change (all plans and add-ons at once)</div>
+    <div class="modal-sub" style="margin:2px 0 8px;">Type a percentage (use a minus to lower prices). The boxes above change so you can check them. Nothing is saved until you press Save. Quotations and bills already made keep their old prices.</div>
+    <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+      <div class="field" style="margin:0; width:120px;"><label>Change by (%)</label><input type="number" id="pr_pct" step="0.5" placeholder="e.g. 10"></div>
+      <div class="field" style="margin:0; width:150px;"><label>Round money to</label><select id="pr_round"><option value="1">₹1</option><option value="10">₹10</option><option value="50" selected>₹50</option><option value="100">₹100</option></select></div>
+      <button type="button" class="btn btn-light" id="pr_pctgo">Apply to the boxes</button>
+      <button type="button" class="btn btn-light" id="pr_pctundo" style="display:none;">Undo</button>
+    </div>
+    <div class="modal-sub" id="pr_pctnote" style="margin:6px 0 0;"></div>
+  </div>
   <details><summary style="cursor:pointer; font-size:0.82rem; color:#1F2A6B;">Schools that buy only some modules: price of each module per year</summary>
   <div class="grid-2" id="pr_mods" style="margin-top:8px;"></div></details></div>
   <div style="background:#E8F7F0; border-radius:10px; padding:12px 14px;">
@@ -3785,6 +3796,25 @@ function prLoadImg(file, k) {
 $('#pr_sigf').addEventListener('change', e => prLoadImg(e.target.files[0], 'sig'));
 $('#pr_sealf').addEventListener('change', e => prLoadImg(e.target.files[0], 'seal'));
 $('#pr_qrf').addEventListener('change', e => prLoadImg(e.target.files[0], 'qr'));
+
+// Market price change: scales every price box in Billing setup by a percentage. Per-student rates round to the nearest rupee, other amounts to the chosen step. It only fills the boxes; Save keeps them.
+let PR_UNDO = null;
+$('#pr_pctgo').addEventListener('click', () => {
+  const pct = Number($('#pr_pct').value), step = Number($('#pr_round').value) || 1;
+  if (!$('#pr_pct').value || isNaN(pct) || pct <= -90 || pct > 300) { showToast('Type a percentage between -90 and 300.'); return; }
+  const boxes = Array.from(document.querySelectorAll('#pr_tiers [data-tier], #pr_addons [data-addon]'));
+  PR_UNDO = boxes.map(b => [b, b.value]);
+  let n = 0;
+  boxes.forEach(b => {
+    const cur = Number(b.value); if (b.value === '' || !(cur > 0)) return;
+    const perUnit = b.dataset.f === 'rate' && (b.dataset.tier ? b.dataset.tier !== 'website_only' : ADDON_DEFAULTS[b.dataset.addon].unit !== 'school') || b.dataset.f === 'setupRate';
+    const raw = cur * (1 + pct / 100), v = perUnit ? Math.round(raw) : Math.round(raw / step) * step;
+    b.value = Math.max(0, v); n++;
+  });
+  $('#pr_pctundo').style.display = 'inline-block';
+  $('#pr_pctnote').textContent = n + ' prices changed by ' + pct + '%. Check them above, then press Save at the bottom to keep them, or Undo.';
+});
+$('#pr_pctundo').addEventListener('click', () => { (PR_UNDO || []).forEach(([b, v]) => { b.value = v; }); PR_UNDO = null; $('#pr_pctundo').style.display = 'none'; $('#pr_pctnote').textContent = 'Undone. The old prices are back in the boxes.'; });
 function openPricingModal() {
   const s = settingsCache || {}, c = cfgNow();
   const v = x => (x == null ? '' : x);
@@ -3797,7 +3827,7 @@ function openPricingModal() {
   $('#pr_gst').checked = !!c.gstEnabled; $('#pr_rate').value = c.gstRate; $('#pr_gstin').value = c.gstin || ''; $('#pr_pan').value = c.pan || '';
   $('#pr_due').value = c.dueDays; $('#pr_qv').value = c.quoteValidityDays; $('#pr_terms').value = c.terms || '';
   $('#pr_sgn').value = c.signatoryName || ''; $('#pr_sgt').value = c.signatoryTitle || ''; $('#pr_udy').value = c.udyam || ''; PR_IMG.sig = c.signatureImage || ''; PR_IMG.seal = c.sealImage || ''; PR_IMG.qr = c.qrImage || ''; prShowImg('sig'); prShowImg('seal'); prShowImg('qr');
-  $('#pr_err').style.display = 'none'; openM('priceModalOv');
+  PR_UNDO = null; $('#pr_pctundo').style.display = 'none'; $('#pr_pct').value = ''; $('#pr_pctnote').textContent = ''; $('#pr_err').style.display = 'none'; openM('priceModalOv');
 }
 $('#pr_close').addEventListener('click', () => closeM('priceModalOv'));
 $('#pr_save').addEventListener('click', async () => {
@@ -3966,6 +3996,102 @@ $('#qt_del').addEventListener('click', async () => {
   catch (e) { showErr($('#qt_err'), e.message); }
 });
 
+
+/* ---- Quote calculator: student count + ticked features -> a full price breakdown -> a quotation ---- */
+makeModal('qcModalOv', `
+  <h3>Quote calculator</h3>
+  <div class="modal-sub">Enter the number of students and tick what the school wants. The prices come from your Billing setup, so they always match your price list.</div>
+  <div class="grid-2"><div class="field"><label>Number of students</label><input type="number" id="qc_students" min="0" step="1" placeholder="e.g. 180"></div>
+  <div class="field"><label>Plan</label><select id="qc_plan"></select></div></div>
+  <div id="qc_planinfo" class="school-notes" style="margin:-4px 0 10px;"></div>
+  <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="qc_web" style="width:auto;"> Add website, hosting and domain (yearly)</label></div>
+  <div id="qc_webrow" class="grid-2" style="display:none;"><div class="field"><label>Yearly price (₹)</label><input type="number" id="qc_webamt" min="0" step="50"></div>
+  <div class="field"><label style="display:flex; gap:8px; align-items:center; margin-top:22px;"><input type="checkbox" id="qc_dom" checked style="width:auto;"> Domain renewal is included</label></div></div>
+  <div class="field"><label>Add-ons</label><div id="qc_addons" style="display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; font-size:0.82rem;"></div></div>
+  <div class="field" id="qc_busrow" style="display:none;"><label>Number of school buses</label><input type="number" id="qc_buses" min="0" step="1" placeholder="At least 3 are charged"></div>
+  <div class="grid-2"><div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="qc_lock" style="width:auto;"> 3-year price lock (10% off the yearly plan fee)</label></div>
+  <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="qc_bundle" checked style="width:auto;"> 10% off when 3 or more add-ons</label></div></div>
+  <div class="grid-2"><div class="field"><label>Extra discount (₹, first year)</label><input type="number" id="qc_disc" min="0" step="1" value="0"></div>
+  <div class="field"><label id="qc_gstlabel" style="display:flex; gap:8px; align-items:center; margin-top:22px;"><input type="checkbox" id="qc_gst" style="width:auto;"> <span id="qc_gsttext">Add GST</span></label></div></div>
+  <div id="qc_out" style="background:#F5F5FB; border-radius:10px; padding:12px 14px; margin-top:6px; font-size:0.85rem;"></div>
+  <div class="modal-error" id="qc_err"></div>
+  <div class="modal-actions"><div><button type="button" class="btn btn-light" id="qc_copy">Copy summary</button></div><div class="right"><button type="button" class="btn btn-light" id="qc_close">Close</button><button type="button" class="btn btn-accent" id="qc_make">Create quotation</button></div></div>`, true);
+let QC = null, QC_TIMER = null, QC_SEQ = 0;
+const QC_PLANS = ['basic', 'core', 'complete', 'complete_website', 'college', 'website_only', 'starter'];
+function qcRead() {
+  return { plan: $('#qc_plan').value, students: $('#qc_students').value, addons: Array.from(document.querySelectorAll('.qc-addon:checked')).map(c => c.value), buses: $('#qc_buses').value,
+    lock3: $('#qc_lock').checked, addonBundle: $('#qc_bundle').checked, extraDiscount: $('#qc_disc').value, gst: $('#qc_gst').checked, gstRate: cfgNow().gstRate,
+    website: { on: $('#qc_web').checked, amount: $('#qc_webamt').value === '' ? null : $('#qc_webamt').value, domain: $('#qc_dom').checked } };
+}
+function qcSchedule() { clearTimeout(QC_TIMER); QC_TIMER = setTimeout(qcRun, 200); }
+async function qcRun() {
+  const inp = qcRead(), seq = ++QC_SEQ;
+  $('#qc_webrow').style.display = $('#qc_web').checked && inp.plan !== 'website_only' && inp.plan !== 'complete_website' ? 'grid' : 'none';
+  $('#qc_busrow').style.display = inp.addons.includes('bustrack') ? 'block' : 'none';
+  try {
+    const r = await api('/api/billing/quote-calc', { method: 'POST', body: inp });
+    if (seq !== QC_SEQ) return;
+    QC = { inp, r }; qcDraw();
+  } catch (e) { showErr($('#qc_err'), e.message); }
+}
+function qcDraw() {
+  const { inp, r } = QC, c = r.calc; $('#qc_err').style.display = 'none';
+  const gstOn = r.gstApplicable;
+  $('#qc_planinfo').textContent = inp.plan === 'complete_website' ? 'Includes the school website and the school\'s own domain set up. Say in the quote who pays the yearly domain renewal.' : inp.plan === 'website_only' ? 'A flat yearly fee for the website only. The student count does not matter.' : '';
+  const rows = c.rows.map(x => `<tr><td style="padding:4px 6px 4px 0;">${esc(x.label)}${x.note ? `<div class="school-notes" style="font-size:0.74rem;">${esc(x.note)}</div>` : ''}</td><td style="text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; padding:4px 0; ${x.amount < 0 ? 'color:#14735A;' : ''}">${x.amount < 0 ? '− ' + money2(-x.amount) : money2(x.amount)}</td></tr>`).join('');
+  const warn = c.warnings.map(w => `<div style="color:#A85F0B; margin-bottom:6px;">⚠ ${esc(w)}</div>`).join('');
+  if (!c.rows.length) { $('#qc_out').innerHTML = warn || '<span class="school-notes">Enter the students and choose a plan.</span>'; return; }
+  $('#qc_out').innerHTML = warn + `<table style="width:100%; border-collapse:collapse;">${rows}</table>
+    <div style="border-top:1.5px solid #cfd3ee; margin-top:8px; padding-top:8px;">
+      <div style="display:flex; justify-content:space-between;"><span>Setup, paid once</span><b>${money2(c.setupTotal || 0)}</b></div>
+      ${gstOn ? `<div style="display:flex; justify-content:space-between;"><span>GST ${r.gstRate}% (first year)</span><b>${money2(r.gstFirst)}</b></div>` : ''}
+      <div style="display:flex; justify-content:space-between; font-size:1rem; margin-top:4px;"><span><b>Pay at signing</b> (setup + first year${gstOn ? ', with GST' : ''})</span><b>${money2(r.totalFirst)}</b></div>
+      <div style="display:flex; justify-content:space-between; margin-top:4px;"><span><b>Every year after that</b>${gstOn ? ' (with GST)' : ''}</span><b>${money2(r.totalYearly)}</b></div>
+      ${c.threeYear != null ? `<div style="display:flex; justify-content:space-between; margin-top:4px;"><span>3 years in total (price locked${gstOn ? ', before GST' : ''})</span><b>${money2(c.threeYear)}</b></div>` : ''}
+      ${!gstOn ? `<div class="school-notes" style="margin-top:6px;">${r.gstConfigured ? 'GST is switched off for this calculation.' : 'No GST added: you are not registered yet. When you are, tick "I am registered for GST" in Billing setup and it is added here automatically.'}</div>` : ''}
+    </div>`;
+}
+function qcSummaryText() {
+  if (!QC) return ''; const { inp, r } = QC, c = r.calc, gstOn = r.gstApplicable, m = n => '₹' + Math.round(n).toLocaleString('en-IN');
+  const out = ['SVM EdTech: price for ' + (c.students || '') + (c.students ? ' students' : 'website')];
+  c.rows.forEach(x => out.push('• ' + x.label + ': ' + (x.amount < 0 ? '− ' + m(-x.amount) : m(x.amount))));
+  out.push('Pay at signing: ' + m(r.totalFirst) + (gstOn ? ' (with GST)' : ''), 'Every year after that: ' + m(r.totalYearly) + (gstOn ? ' (with GST)' : ''));
+  if (c.threeYear != null) out.push('3 years in total with the price lock: ' + m(c.threeYear));
+  out.push('Launch prices hold for orders confirmed by 31 December 2026. GST ' + (gstOn ? 'is included above.' : 'is extra if it applies.'));
+  return out.join('\n');
+}
+function openQuoteCalc() {
+  const c = cfgNow(), tiers = Object.assign({}, TIER_DEFAULTS, c.tiers || {});
+  $('#qc_plan').innerHTML = '<option value="">Choose a plan…</option>' + QC_PLANS.map(k => `<option value="${k}">${esc(PLAN_TYPE_LABELS[k])}${k !== 'starter' && k !== 'website_only' ? ' — ₹' + tiers[k].rate + ' per student, minimum ₹' + Number(tiers[k].min).toLocaleString('en-IN') : ''}</option>`).join('');
+  $('#qc_addons').innerHTML = Object.keys(PLAN_ADDON_LABELS).map(k => { const a = Object.assign({}, ADDON_DEFAULTS[k], (c.addons || {})[k]); return `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" class="qc-addon" value="${k}" style="width:auto;"> ${esc(PLAN_ADDON_LABELS[k])} <span class="school-notes">₹${Number(a.rate).toLocaleString('en-IN')} ${esc(ADDON_UNIT_NOTE[a.unit])}</span></label>`; }).join('');
+  document.querySelectorAll('.qc-addon').forEach(cb => cb.addEventListener('change', qcSchedule));
+  $('#qc_students').value = ''; $('#qc_plan').value = ''; $('#qc_web').checked = false; $('#qc_webamt').value = (tiers.website_only || {}).min || ''; $('#qc_dom').checked = true;
+  $('#qc_buses').value = ''; $('#qc_lock').checked = false; $('#qc_bundle').checked = true; $('#qc_disc').value = 0;
+  $('#qc_gst').checked = !!c.gstEnabled; $('#qc_gsttext').textContent = c.gstEnabled ? 'Add GST ' + c.gstRate + '%' : 'Add GST (switch it on in Billing setup once registered)';
+  QC = null; $('#qc_out').innerHTML = '<span class="school-notes">Enter the students and choose a plan.</span>'; $('#qc_err').style.display = 'none'; $('#qc_webrow').style.display = 'none'; $('#qc_busrow').style.display = 'none'; $('#qc_planinfo').textContent = '';
+  openM('qcModalOv');
+}
+['qc_students', 'qc_plan', 'qc_web', 'qc_webamt', 'qc_dom', 'qc_buses', 'qc_lock', 'qc_bundle', 'qc_disc', 'qc_gst'].forEach(id => { $('#' + id).addEventListener('input', qcSchedule); $('#' + id).addEventListener('change', qcSchedule); });
+$('#btnQuoteCalc').addEventListener('click', openQuoteCalc);
+$('#qc_close').addEventListener('click', () => closeM('qcModalOv'));
+$('#qc_copy').addEventListener('click', async () => {
+  const t = qcSummaryText(); if (!t) { showToast('Work out a price first.'); return; }
+  try { await navigator.clipboard.writeText(t); showToast('Summary copied. Paste it into WhatsApp.'); } catch (e) { showToast('Could not copy. Select the figures and copy them by hand.'); }
+});
+$('#qc_make').addEventListener('click', () => {
+  if (!QC || !QC.r.calc.lines.length) { showErr($('#qc_err'), 'Work out a price first: enter the students and choose a plan.'); return; }
+  const { inp, r } = QC, c = r.calc;
+  closeM('qcModalOv'); openQuoteModal(null);
+  $('#qt_plan').value = inp.plan; $('#qt_students').value = c.students || ''; qtPlanUi();
+  qtEditor.set(c.lines.map(l => ({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate })));
+  $('#qt_disc').value = c.discount || 0; $('#qt_discnote').textContent = c.discountNote || '';
+  $('#qt_gst').checked = !!r.gstApplicable; if (r.gstApplicable) $('#qt_rate').value = r.gstRate;
+  const notes = [];
+  if (c.lockDiscount) notes.push('3-year price lock: the yearly plan fee is 10% lower in each of the 3 years and stays fixed. Yearly after the first year: ' + money2(r.totalYearly) + '. Setup is not discounted.');
+  if (c.threeYear != null) notes.push('Total for the 3 years: ' + money2(c.threeYear) + (r.gstApplicable ? ' before GST.' : '.'));
+  $('#qt_notes').value = notes.join(' ');
+  qtTotals(); showToast('Quote calculated. Add the school details and press Save.');
+});
 /* ---- Renewal: one button per onboarded school ---- */
 async function generateRenewal(schoolId) {
   const s = schoolsCache.find(x => x.id === schoolId); if (!s) return;
