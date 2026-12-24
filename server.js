@@ -501,7 +501,7 @@ async function ensureSchema() {
   await addColumnIfMissing('vendor_quotes', "signed_at DATE");
   await addColumnIfMissing('vendor_quotes', "signed_by TEXT");
   await addColumnIfMissing('vendor_quotes', "signed_file_name TEXT");
-  await sql`CREATE TABLE IF NOT EXISTS vendor_quote_files (quote_id VARCHAR(191) PRIMARY KEY, mime VARCHAR(60), data LONGTEXT, FOREIGN KEY (quote_id) REFERENCES vendor_quotes(id) ON DELETE CASCADE)`;
+  await sql`CREATE TABLE IF NOT EXISTS vendor_quote_files (quote_id VARCHAR(191) PRIMARY KEY, mime VARCHAR(60), data LONGTEXT)`;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_payments (
       id VARCHAR(191) PRIMARY KEY,
@@ -1847,9 +1847,10 @@ app.post('/api/quotes/:id/signed', async (req, res) => {
 });
 app.get('/api/quotes/:id/signed-file', async (req, res) => {
   try {
-    const f = (await sql`SELECT f.mime, f.data, q.signed_file_name FROM vendor_quote_files f JOIN vendor_quotes q ON q.id = f.quote_id WHERE f.quote_id = ${req.params.id}`)[0];
+    const f = (await sql`SELECT mime, data FROM vendor_quote_files WHERE quote_id = ${req.params.id}`)[0];
+    const q = (await sql`SELECT signed_file_name FROM vendor_quotes WHERE id = ${req.params.id}`)[0];
     if (!f) return res.status(404).json({ error: 'No signed copy is stored for this quotation.' });
-    return res.status(200).json({ dataUrl: f.data, mime: f.mime, name: f.signed_file_name });
+    return res.status(200).json({ dataUrl: f.data, mime: f.mime, name: q ? q.signed_file_name : null });
   } catch (err) { console.error('signed file error:', err); return res.status(500).json({ error: 'Something went wrong on the server.' }); }
 });
 app.delete('/api/quotes/:id/signed', async (req, res) => {
@@ -1862,6 +1863,7 @@ app.delete('/api/quotes/:id/signed', async (req, res) => {
 
 app.delete('/api/quotes/:id', async (req, res) => {
   try {
+    await sql`DELETE FROM vendor_quote_files WHERE quote_id = ${req.params.id}`;
     await sql`DELETE FROM vendor_quotes WHERE id = ${req.params.id}`;
     return res.status(200).json({ ok: true });
   } catch (err) {
