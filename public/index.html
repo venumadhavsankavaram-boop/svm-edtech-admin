@@ -4174,6 +4174,12 @@ function obPlanCode() {
   if (TIER_KEYS.includes(OB.planType)) return OB.planType;
   return OB.planType === 'erp_all_modules_website' ? 'all_website' : OB.planType === 'erp_all_modules' ? 'all' : 'selected:' + OB.modules.join(',');
 }
+// The launch wizard uses the same calculator as the Quote calculator, so a school's first bill always matches the quote. Older plan types keep the old price list path.
+async function obCalcRun() {
+  if (!TIER_KEYS.includes(OB.planType)) { OB.calc = null; return; }
+  try { OB.calc = await api('/api/billing/quote-calc', { method: 'POST', body: { plan: OB.planType, students: OB.students, addons: OB.addons || [], buses: OB.buses, lock3: !!OB.lock3, addonBundle: true, website: { on: !!OB.web, amount: OB.webAmt === '' ? null : OB.webAmt, domain: true } } }); }
+  catch (e) { OB.calc = null; }
+}
 async function obPreview() {
   try { OB.preview = await api('/api/billing/price-preview', { method: 'POST', body: { planType: OB.planType, planModules: OB.modules, students: OB.students || undefined } }); }
   catch (e) { OB.preview = null; }
@@ -4209,21 +4215,32 @@ function obDraw() {
       ${hasWeb ? `<div class="field"><label>Website address</label><input type="text" id="ob_weburl" value="${esc(OB.webUrl)}" placeholder="https://www.school.edu.in"></div>` : '<div></div>'}</div>
       <div class="modal-sub">Don't know the addresses yet? Leave them empty. You can add them later with Edit.</div>`;
   } else if (OB.step === 2) {
-    const pv = OB.preview;
-    const addonLn = addonLinesFor(OB.addons || [], { students: OB.students, buses: OB.buses });
-    const lines = (pv ? pv.lines : []).concat(addonLn);
-    const yearly = lines.filter(l => l.kind === 'subscription').reduce((s, l) => s + l.amount, 0);
+    const pv = OB.preview, cc = TIER_KEYS.includes(OB.planType) ? OB.calc : null;
+    const addonLn = cc ? [] : addonLinesFor(OB.addons || [], { students: OB.students, buses: OB.buses });
+    const lines = cc ? [] : (pv ? pv.lines : []).concat(addonLn);
+    const yearly = cc ? cc.calc.yearlyAfter : lines.filter(l => l.kind === 'subscription').reduce((s, l) => s + l.amount, 0);
     if (OB.yearly == null) OB.yearly = yearly || '';
+    const calcRows = cc ? cc.calc.rows.map(x => `<tr><td>${esc(x.label)}${x.note ? `<div class="school-notes" style="font-size:0.74rem;">${esc(x.note)}</div>` : ''}</td><td class="r" style="text-align:right; ${x.amount < 0 ? 'color:#14735A;' : ''}">${x.amount < 0 ? '− ' + money2(-x.amount) : money2(x.amount)}</td></tr>`).join('') : '';
+    const calcOpts = cc ? `<div style="background:#F5F5FB; border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:0.82rem;">
+        ${OB.planType !== 'website_only' && OB.planType !== 'starter' ? `<label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="ob_lock" ${OB.lock3 ? 'checked' : ''} style="width:auto;"> 3-year price lock (10% off the yearly plan fee, setup not discounted)</label>` : ''}
+        ${OB.planType !== 'website_only' && OB.planType !== 'complete_website' ? `<label style="display:flex; gap:8px; align-items:center; margin-top:4px;"><input type="checkbox" id="ob_web" ${OB.web ? 'checked' : ''} style="width:auto;"> Add website, hosting and domain (yearly) <input type="number" id="ob_webamt" min="0" step="50" value="${esc(OB.webAmt === '' ? ((cfgNow().tiers || {}).website_only || TIER_DEFAULTS.website_only).min : OB.webAmt)}" style="width:110px; margin-left:6px;${OB.web ? '' : ' display:none;'}"></label>` : ''}
+        ${cc.calc.warnings.map(w => `<div style="color:#A85F0B; margin-top:4px;">⚠ ${esc(w)}</div>`).join('')}
+        <div class="school-notes" style="margin-top:4px;">Add-on discount (10% for 3 or more add-ons) is added automatically. Yearly renewal bills are made from the price list for the plan only. Add the add-ons, website and lock lines by hand when you renew.</div></div>` : '';
     b.innerHTML = `<p class="modal-sub">From your price list for <b>${esc(OB_PLANS.find(p => p[0] === OB.planType)[2])}</b>:</p>
-      <table style="width:100%; font-size:0.85rem; margin-bottom:8px;"><tbody>${lines.map(l => `<tr><td>${esc(l.description)}</td><td class="r" style="text-align:right;">${money2(l.amount)}</td></tr>`).join('') || '<tr><td>No prices set yet.</td></tr>'}</tbody></table>
-      ${pv && pv.missing.length ? `<div class="modal-error" style="display:block;">Not priced yet in Billing setup: ${esc(pv.missing.join(', '))}. You can still continue and type the agreed yearly amount below.</div>` : ''}
+      <table style="width:100%; font-size:0.85rem; margin-bottom:8px;"><tbody>${cc ? calcRows : (lines.map(l => `<tr><td>${esc(l.description)}</td><td class="r" style="text-align:right;">${money2(l.amount)}</td></tr>`).join('') || '<tr><td>No prices set yet.</td></tr>')}</tbody></table>
+      ${calcOpts}
+      ${pv && pv.missing && pv.missing.length ? `<div class="modal-error" style="display:block;">Not priced yet in Billing setup: ${esc(pv.missing.join(', '))}. You can still continue and type the agreed yearly amount below.</div>` : ''}
       ${(OB.addons || []).includes('bustrack') ? `<div class="field"><label>How many school buses will use Bus Live Tracking? (₹${(Object.assign({}, ADDON_DEFAULTS.bustrack, (cfgNow().addons || {}).bustrack).rate)} per bus a year)</label><input type="number" id="ob_buses" min="0" value="${esc(OB.buses || '')}"></div>` : ''}
-      <div class="field"><label>Agreed yearly amount (₹, plan and add-ons together). Used for every yearly renewal bill</label><input type="number" id="ob_yearly" min="0" value="${esc(OB.yearly)}"></div>
+      <div class="field"><label>Agreed yearly amount (₹, plan and add-ons together${cc ? ', after the first year' : ''}). Used for every yearly renewal bill</label><input type="number" id="ob_yearly" min="0" value="${esc(OB.yearly)}"></div>
       <div class="field"><label>What should I do about billing now?</label>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;"><input type="radio" name="ob_bill" value="invoice" ${OB.bill === 'invoice' ? 'checked' : ''} style="width:auto;"> Make the first bill now (setup + first year)</label>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;"><input type="radio" name="ob_bill" value="quote" ${OB.bill === 'quote' ? 'checked' : ''} style="width:auto;"> Make a quotation to send first</label>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;"><input type="radio" name="ob_bill" value="none" ${OB.bill === 'none' ? 'checked' : ''} style="width:auto;"> Nothing yet</label></div>`;
-    const bx = document.getElementById('ob_buses'); if (bx) bx.addEventListener('change', () => { OB.buses = bx.value.trim(); OB.yearly = null; obDraw(); });
+    const bx = document.getElementById('ob_buses'); if (bx) bx.addEventListener('change', async () => { OB.buses = bx.value.trim(); OB.yearly = null; await obCalcRun(); obDraw(); });
+    const redo = async () => { obCollect(); OB.yearly = null; await obCalcRun(); obDraw(); };
+    const lk = document.getElementById('ob_lock'); if (lk) lk.addEventListener('change', redo);
+    const wb = document.getElementById('ob_web'); if (wb) wb.addEventListener('change', redo);
+    const wa = document.getElementById('ob_webamt'); if (wa) wa.addEventListener('change', redo);
   } else {
     const r = OB.result, s = r.school;
     const lines = ['VENDOR_DASHBOARD_URL=' + location.origin, 'VENDOR_SCHOOL_ID=' + s.id, 'VENDOR_API_KEY=' + s.apiKey, 'SCHOOL_PLAN=' + obPlanCode()].join('\n');
@@ -4245,7 +4262,7 @@ function obDraw() {
   }
 }
 function openOnboard() {
-  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], addons: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, result: null };
+  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], addons: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, calc: null, lock3: false, web: false, webAmt: '', result: null };
   obDraw(); openM('obModalOv');
 }
 $('#btnOnboard').addEventListener('click', openOnboard);
@@ -4255,7 +4272,7 @@ function obCollect() {
   const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : null; };
   if (OB.step === 0) { const st = g('ob_students'); if (st != null) OB.students = st; }
   if (OB.step === 1) { OB.name = g('ob_name'); OB.cname = g('ob_cname'); OB.phone = g('ob_phone'); OB.email = g('ob_email'); OB.gstin = g('ob_gstin'); OB.addr = g('ob_addr'); OB.erpUrl = g('ob_erpurl') || ''; const w = g('ob_weburl'); OB.webUrl = w || ''; }
-  if (OB.step === 2) { OB.yearly = g('ob_yearly'); const bu = g('ob_buses'); if (bu != null) OB.buses = bu; const r = document.querySelector('input[name="ob_bill"]:checked'); if (r) OB.bill = r.value; }
+  if (OB.step === 2) { OB.yearly = g('ob_yearly'); const lk = document.getElementById('ob_lock'); if (lk) OB.lock3 = lk.checked; const wb = document.getElementById('ob_web'); if (wb) OB.web = wb.checked; const wa = document.getElementById('ob_webamt'); if (wa && wa.value !== '') OB.webAmt = wa.value; const bu = g('ob_buses'); if (bu != null) OB.buses = bu; const r = document.querySelector('input[name="ob_bill"]:checked'); if (r) OB.bill = r.value; }
 }
 $('#ob_next').addEventListener('click', async () => {
   const err = $('#ob_err'); err.style.display = 'none';
@@ -4269,7 +4286,7 @@ $('#ob_next').addEventListener('click', async () => {
     } else if (OB.step === 1) {
       if (!OB.name) throw new Error('Type the school name.');
       for (const u of [OB.erpUrl, OB.webUrl]) if (u && !/^https?:\/\/[^ ]+\.[^ ]+/.test(u)) throw new Error('An address must start with https:// and look like https://name.com');
-      await obPreview(); OB.yearly = null; OB.step = 2; obDraw();
+      await obPreview(); await obCalcRun(); OB.yearly = null; OB.step = 2; obDraw();
     } else if (OB.step === 2) {
       const yearly = Number(OB.yearly) || 0;
       const school = await api('/api/schools', { method: 'POST', body: {
@@ -4281,18 +4298,30 @@ $('#ob_next').addEventListener('click', async () => {
       const result = { school };
       const pv = OB.preview;
       if (OB.bill !== 'none') {
-        // setup fee from the price list + the agreed yearly amount as the subscription line
-        const lines = [];
-        const setup = pv ? pv.lines.find(l => l.kind === 'setup') : null;
-        if (setup && setup.amount > 0) lines.push({ kind: 'setup', description: setup.description, qty: 1, rate: setup.amount });
-        const addonLn = addonLinesFor(OB.addons || [], { students: OB.students, buses: OB.buses });
-        const addonYearly = addonLn.filter(l => l.kind === 'subscription').reduce((t, l) => t + l.qty * l.rate, 0);
-        const planYearly = Math.max(0, yearly - addonYearly);
-        if (planYearly > 0) lines.push({ kind: 'subscription', description: 'Yearly subscription (' + OB_PLANS.find(p => p[0] === OB.planType)[2] + ')', qty: 1, rate: planYearly });
-        addonLn.forEach(l => lines.push({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate }));
+        const cc = TIER_KEYS.includes(OB.planType) ? OB.calc : null;
+        let lines = [], discount = 0, notes = '';
+        if (cc) {
+          // Same lines and discounts as the Quote calculator. If you typed a different agreed yearly amount, the first bill keeps the setup lines and bills that amount as one yearly line.
+          if (Math.abs(yearly - cc.calc.yearlyAfter) < 0.5) {
+            lines = cc.calc.lines.map(l => ({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate }));
+            discount = cc.calc.discount; notes = cc.calc.discountNote ? 'Discount: ' + cc.calc.discountNote + '.' : '';
+          } else {
+            lines = cc.calc.lines.filter(l => l.kind === 'setup').map(l => ({ kind: 'setup', description: l.description, qty: 1, rate: l.rate }));
+            if (yearly > 0) lines.push({ kind: 'subscription', description: 'Yearly subscription, agreed amount (' + OB_PLANS.find(p => p[0] === OB.planType)[2] + ')', qty: 1, rate: yearly });
+          }
+        } else {
+          // setup fee from the price list + the agreed yearly amount as the subscription line
+          const setup = pv ? pv.lines.find(l => l.kind === 'setup') : null;
+          if (setup && setup.amount > 0) lines.push({ kind: 'setup', description: setup.description, qty: 1, rate: setup.amount });
+          const addonLn = addonLinesFor(OB.addons || [], { students: OB.students, buses: OB.buses });
+          const addonYearly = addonLn.filter(l => l.kind === 'subscription').reduce((t, l) => t + l.qty * l.rate, 0);
+          const planYearly = Math.max(0, yearly - addonYearly);
+          if (planYearly > 0) lines.push({ kind: 'subscription', description: 'Yearly subscription (' + OB_PLANS.find(p => p[0] === OB.planType)[2] + ')', qty: 1, rate: planYearly });
+          addonLn.forEach(l => lines.push({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate }));
+        }
         if (!lines.length) throw new Error('There is nothing to bill yet. Type the agreed yearly amount, or choose "Nothing yet". (The school was created.)');
-        if (OB.bill === 'invoice') result.invoice = await api('/api/invoices', { method: 'POST', body: { schoolId: school.id, description: 'New school setup and first year', lines } });
-        else result.quote = await api('/api/quotes', { method: 'POST', body: { schoolId: school.id, planType: OB.planType, students: OB.students || undefined, planModules: OB.modules, lines } });
+        if (OB.bill === 'invoice') result.invoice = await api('/api/invoices', { method: 'POST', body: { schoolId: school.id, description: 'New school setup and first year', lines, discount, notes } });
+        else result.quote = await api('/api/quotes', { method: 'POST', body: { schoolId: school.id, planType: OB.planType, students: OB.students || undefined, planModules: OB.modules, lines, discount, notes } });
       }
       OB.result = result; OB.step = 3; obDraw();
       refreshBilling().catch(() => {}); loadAll().catch(() => {});
