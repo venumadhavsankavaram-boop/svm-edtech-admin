@@ -467,6 +467,8 @@ async function ensureSchema() {
   await addColumnIfMissing('schools', "plan_valid_until DATE");
   await addColumnIfMissing('schools', "billing_address TEXT");
   await addColumnIfMissing('schools', "school_gstin TEXT");
+  // What a school agreed beyond its plan (3-year lock and locked rates, website, domain, bus count): yearly renewal bills follow it.
+  await addColumnIfMissing('schools', "billing_extras JSON");
   await addColumnIfMissing('vendor_invoices', "`lines` JSON");
   await addColumnIfMissing('vendor_invoices', "subtotal DECIMAL(12,2)");
   await addColumnIfMissing('vendor_invoices', "discount DECIMAL(12,2) NOT NULL DEFAULT 0");
@@ -904,6 +906,7 @@ function shapeSchool(row, errorCount24h) {
     billingStudents: effectiveStudents(row),
     planModules: row.plan_modules || [],
     planAddons: cleanAddons(row.plan_addons),
+    billingExtras: BL.cleanExtras(row.billing_extras),
     planValidUntil: row.plan_valid_until ? String(row.plan_valid_until instanceof Date ? row.plan_valid_until.toISOString() : row.plan_valid_until).slice(0, 10) : null,
     billingAddress: row.billing_address || null,
     schoolGstin: row.school_gstin || null,
@@ -928,6 +931,28 @@ function cleanStudents(v) { const n = parseInt(v, 10); return v === '' || v == n
 // planModules } (both normalized/validated) or throws a 400-worthy message.
 // Optional add-ons a school can have on top of its plan. Unknown names are dropped.
 const PLAN_ADDON_KEYS = ['scouts', 'followup', 'biometric', 'bustrack', 'appraisal', 'retention', 'spoken', 'helperapp'];
+// When a school takes the 3-year lock, freeze today's rates for its plan and add-ons and stamp when the lock ends.
+// A lock already stored is kept as it is (it never moves forward by itself), unless the lock is switched off.
+async function finalizeExtras(input, prev, planType, addons, startDay) {
+  const ex = BL.cleanExtras(input);
+  const old = BL.cleanExtras(prev);
+  if (!ex.lock3) return ex;
+  if (old.lock3 && old.lockUntil && old.lockedRates) { ex.lockUntil = old.lockUntil; ex.lockedRates = old.lockedRates; }
+  // add-ons or plan added later join the frozen set at the rate then in force
+  const { cfg } = await getBillingSettings();
+  if (!ex.lockUntil) {
+    const d = new Date((startDay && /^\d{4}-\d{2}-\d{2}/.test(String(startDay)) ? String(startDay).slice(0, 10) : istToday()) + 'T00:00:00Z');
+    d.setUTCFullYear(d.getUTCFullYear() + 3); d.setUTCDate(d.getUTCDate() - 1);
+    ex.lockUntil = d.toISOString().slice(0, 10);
+  }
+  // a locked school keeps its domain price too: fix today's list price when none was typed
+  if (ex.domain.mode === 'separate' && !(ex.domain.amount > 0)) ex.domain.amount = (cfg.domain || {}).rate > 0 ? cfg.domain.rate : null;
+  const snap = BL.lockSnapshot(planType, addons, cfg);
+  const have = ex.lockedRates || { tiers: {}, addons: {} };
+  ex.lockedRates = { tiers: Object.assign({}, snap.tiers, have.tiers), addons: Object.assign({}, snap.addons, have.addons) };
+  if (planType && have.tiers && !have.tiers[planType] && snap.tiers[planType]) ex.lockedRates.tiers[planType] = snap.tiers[planType];
+  return ex;
+}
 function cleanAddons(v) { return Array.isArray(v) ? PLAN_ADDON_KEYS.filter(k => v.includes(k)) : []; }
 function normalizePlanFields(planType, planModules) {
   const finalPlanType = planType || null;
@@ -984,7 +1009,7 @@ app.post('/api/schools', async (req, res) => {
     const {
       name, erpUrl, websiteUrl, status, notes, onboardedDate,
       billingPlan, billingAmount, billingCycle, contactName, contactEmail, contactPhone,
-      renderServiceId, parentSchoolId, planType, planModules, planAddons, planStudents, showOnWebsite, websitePlace, kind,
+      renderServiceId, parentSchoolId, planType, planModules, planAddons, planStudents, showOnWebsite, websitePlace, kind, billingExtras,
     } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'School name is required.' });
     const parentErr = await validateParentSchoolId(parentSchoolId || null, null);
@@ -998,14 +1023,14 @@ app.post('/api/schools', async (req, res) => {
       INSERT INTO schools (
         id, name, erp_url, website_url, status, notes, api_key, onboarded_date,
         billing_plan, billing_amount, billing_cycle, contact_name, contact_email, contact_phone,
-        render_service_id, parent_school_id, plan_type, plan_modules, plan_addons, plan_students, show_on_website, website_place, kind, kind_locked
+        render_service_id, parent_school_id, plan_type, plan_modules, plan_addons, plan_students, show_on_website, website_place, kind, kind_locked, billing_extras
       )
       VALUES (
         ${id}, ${String(name).trim()}, ${erpUrl || null}, ${websiteUrl || null}, ${status || 'temporary'}, ${notes || null}, ${apiKey}, ${onboardedDate || null},
         ${billingPlan || null}, ${billingAmount != null && billingAmount !== '' ? Number(billingAmount) : null}, ${billingCycle || null},
         ${contactName || null}, ${contactEmail || null}, ${contactPhone || null}, ${renderServiceId ? String(renderServiceId).trim() : null},
         ${parentSchoolId || null}, ${normalizedPlan.planType}, ${JSON.stringify(normalizedPlan.planModules)}, ${JSON.stringify(cleanAddons(planAddons))}, ${cleanStudents(planStudents)},
-        ${showOnWebsite === true}, ${websitePlace ? String(websitePlace).trim().slice(0, 80) : null}, ${cleanKind(kind) || 'school'}, ${!!cleanKind(kind)}
+        ${showOnWebsite === true}, ${websitePlace ? String(websitePlace).trim().slice(0, 80) : null}, ${cleanKind(kind) || 'school'}, ${!!cleanKind(kind)}, ${JSON.stringify(await finalizeExtras(billingExtras, null, normalizedPlan.planType, cleanAddons(planAddons), onboardedDate))}
       )
     `;
     const rows = await sql`SELECT * FROM schools WHERE id = ${id}`;
@@ -1025,7 +1050,7 @@ app.put('/api/schools/:id', async (req, res) => {
     const {
       name, erpUrl, websiteUrl, status, notes, onboardedDate,
       billingPlan, billingAmount, billingCycle, contactName, contactEmail, contactPhone,
-      renderServiceId, parentSchoolId, planType, planModules, planAddons, planStudents, studentsAuto, showOnWebsite, websitePlace, kind,
+      renderServiceId, parentSchoolId, planType, planModules, planAddons, planStudents, studentsAuto, showOnWebsite, websitePlace, kind, billingExtras,
     } = req.body || {};
     // parentSchoolId: undefined means "not sent, leave as-is"; '' or null
     // means "clear it"; anything else is a candidate parent id to validate.
@@ -1067,6 +1092,7 @@ app.put('/api/schools/:id', async (req, res) => {
         plan_modules = ${JSON.stringify(nextPlanModules)},
         plan_addons = ${JSON.stringify(planAddons !== undefined ? cleanAddons(planAddons) : cleanAddons(cur.plan_addons))},
         plan_students = ${planStudents !== undefined ? cleanStudents(planStudents) : cur.plan_students},
+        billing_extras = ${JSON.stringify(await finalizeExtras(billingExtras !== undefined ? billingExtras : cur.billing_extras, cur.billing_extras, nextPlanType, planAddons !== undefined ? cleanAddons(planAddons) : cleanAddons(cur.plan_addons), cur.onboarded_date))},
         students_auto = ${studentsAuto !== undefined ? studentsAuto !== false : cur.students_auto !== false},
         show_on_website = ${showOnWebsite !== undefined ? showOnWebsite === true : !!cur.show_on_website},
         website_place = ${websitePlace !== undefined ? (String(websitePlace || '').trim().slice(0, 80) || null) : cur.website_place},
@@ -1581,7 +1607,7 @@ app.post('/api/billing/quote-calc', async (req, res) => {
   try {
     const b = req.body || {};
     const { cfg } = await getBillingSettings();
-    const calc = BL.quoteCalc({ plan: b.plan, students: b.students, addons: b.addons, buses: b.buses, lock3: !!b.lock3, addonBundle: b.addonBundle !== false, website: b.website || {}, extraDiscount: b.extraDiscount }, cfg);
+    const calc = BL.quoteCalc({ plan: b.plan, students: b.students, addons: b.addons, buses: b.buses, lock3: !!b.lock3, addonBundle: b.addonBundle !== false, website: b.website || {}, domainMode: b.domainMode, domainAmount: b.domainAmount, domainName: b.domainName, extraDiscount: b.extraDiscount }, cfg);
     const fig = figures({ lines: calc.lines, discount: calc.discount, gstApplicable: b.gst != null ? !!b.gst : null, gstRate: b.gstRate, cfg });
     // GST, when switched on, is worked out on the first-year amount after discount, and on the yearly amount after that.
     const rate = fig.gstApplicable ? Number(fig.gstRate) || 0 : 0;
@@ -1601,7 +1627,7 @@ async function buildRenewal(school, opts = {}) {
   const term = BL.nextTerm({ planValidUntil: dayStr(school.plan_valid_until), today: istToday() });
   const open = await sql`SELECT invoice_number FROM vendor_invoices WHERE school_id = ${school.id} AND term_start = ${term.termStart} AND status <> 'cancelled' LIMIT 1`;
   if (open.length) return { status: 409, error: 'A renewal invoice for this term already exists (' + open[0].invoice_number + ').' };
-  let lines;
+  let lines, renewalDiscount = 0, renewalNotes = '';
   const agreed = school.billing_amount != null ? Number(school.billing_amount) : 0;
   const tier = BL.isTier(school.plan_type);
   if (agreed > 0 && !tier) {
@@ -1609,15 +1635,23 @@ async function buildRenewal(school, opts = {}) {
   } else {
     if (!school.plan_type) return { status: 400, error: "Set this school's plan (or its billing amount) first." };
     const students = opts.students != null && opts.students !== '' ? opts.students : effectiveStudents(school);
+    if (tier && school.plan_type !== 'starter') {
+      // Per-student plans and website-only: the plan, its add-ons, and the website, domain and 3-year lock the school agreed (kept in billing_extras).
+      if (school.plan_type !== 'website_only' && !(Number(students) > 0)) return { status: 400, error: 'Set the number of students first.' };
+      const rl = BL.renewalLines({ plan: school.plan_type, students, addons: cleanAddons(school.plan_addons), extras: school.billing_extras, cfg, termStart: term.termStart });
+      if (!rl.lines.length) return { status: 400, error: rl.warnings[0] || 'Cannot price the renewal yet.' };
+      lines = rl.lines; renewalDiscount = rl.discount; renewalNotes = rl.notes;
+    } else {
     const p = BL.priceFor({ planType: school.plan_type, planModules: school.plan_modules || [], cfg, bundle, includeSetup: false, students });
     if (p.missing.length) return { status: 400, error: 'Cannot price the renewal yet, please set: ' + p.missing.join(', ') + '.' };
     lines = p.lines;
+    }
   }
-  const fig = figures({ lines, discount: opts.discount, cfg });
+  const fig = figures({ lines, discount: opts.discount != null && opts.discount !== '' ? opts.discount : renewalDiscount, cfg });
   if (!(fig.totals.total > 0)) return { status: 400, error: 'The renewal amount is zero. Set prices first.' };
   const id = await insertInvoice({
     school, description: 'Yearly renewal, ' + term.termStart + ' to ' + term.termEnd, fig,
-    dueDate: BL.addDays(istToday(), cfg.dueDays), notes: opts.notes, source: opts.auto ? 'auto-renewal' : 'renewal', termStart: term.termStart, termEnd: term.termEnd,
+    dueDate: BL.addDays(istToday(), cfg.dueDays), notes: [opts.notes, renewalNotes].filter(Boolean).join(' '), source: opts.auto ? 'auto-renewal' : 'renewal', termStart: term.termStart, termEnd: term.termEnd,
   });
   return { invoice: (await sql`SELECT * FROM vendor_invoices WHERE id = ${id}`)[0] };
 }

@@ -873,6 +873,15 @@ html,body{overscroll-behavior-y:contain;}
         </div>
         <div style="font-size:0.76rem; color:var(--ink-soft); margin-top:4px;">Tick only if this school needs it. Once the school's plan is known, schools without the tick do not get the add-on.</div>
       </div>
+      <div style="background:#F5F5FB; border-radius:10px; padding:10px 12px; margin-top:10px;">
+        <div style="font-weight:600; font-size:0.85rem; color:#1F2A6B;">What this school agreed (yearly renewal bills follow this)</div>
+        <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem; margin-top:6px;"><input type="checkbox" id="fExLock"> 3-year price lock (10% off the plan fee, today's rates kept for 3 years)</label>
+        <div id="fExLockInfo" style="font-size:0.76rem; color:var(--ink-soft); margin-left:24px;"></div>
+        <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem; margin-top:6px;"><input type="checkbox" id="fExWeb"> Website care (hosting, SSL, backup) billed yearly <input type="number" id="fExWebAmt" min="0" step="50" placeholder="price" style="width:110px;"></label>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; font-size:0.86rem;">Domain name: <select id="fExDm" style="width:auto;"><option value="included">included in the website price</option><option value="separate">separate yearly line</option><option value="none">school looks after it</option></select>
+          <input type="number" id="fExDmAmt" min="0" step="50" placeholder="price (blank = list)" style="width:140px;"> <input type="text" id="fExDmName" maxlength="80" placeholder="domain, e.g. school.in" style="width:170px;"></div>
+        <div style="margin-top:6px; font-size:0.86rem;">Buses (for Bus Live Tracking): <input type="number" id="fExBuses" min="0" step="1" style="width:80px;"></div>
+      </div>
       <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
       <div class="grid-2">
         <div class="field">
@@ -2420,6 +2429,19 @@ function getSelectedPlanModules() {
   return Array.from(document.querySelectorAll('.plan-module-cb:checked')).map(cb => cb.value);
 }
 function getSelectedPlanAddons() { return Array.from(document.querySelectorAll('.plan-addon-cb:checked')).map(cb => cb.value); }
+function setExtras(x) {
+  const e = x || {}, w = e.website || {}, d = e.domain || {};
+  $('#fExLock').checked = !!e.lock3; $('#fExLockInfo').textContent = e.lock3 && e.lockUntil ? 'Lock runs until ' + e.lockUntil + ' at the rates fixed on signing.' : '';
+  $('#fExWeb').checked = !!w.on; $('#fExWebAmt').value = w.amount != null ? w.amount : '';
+  $('#fExDm').value = d.mode || 'included'; $('#fExDmAmt').value = d.amount != null ? d.amount : ''; $('#fExDmName').value = d.name || ''; $('#fExBuses').value = e.buses != null ? e.buses : '';
+  __exKeep = e;
+}
+let __exKeep = null;
+function getExtras() {
+  const k = __exKeep || {};
+  return { lock3: $('#fExLock').checked, lockUntil: k.lockUntil || null, lockedRates: k.lockedRates || null, website: { on: $('#fExWeb').checked, amount: $('#fExWebAmt').value === '' ? null : $('#fExWebAmt').value },
+    domain: { mode: $('#fExDm').value, amount: $('#fExDmAmt').value === '' ? null : $('#fExDmAmt').value, name: $('#fExDmName').value }, buses: $('#fExBuses').value || null };
+}
 function setPlanAddons(keys) { const ks = new Set(keys || []); document.querySelectorAll('.plan-addon-cb').forEach(cb => { cb.checked = ks.has(cb.value); }); }
 function setPlanModules(keys) {
   const ks = new Set(keys || []); if (ks.has('transport_library')) { ks.add('transport'); ks.add('library'); }
@@ -2564,7 +2586,7 @@ function openAddModal() {
   $('#fKind').value = '';
   $('#fPlanType').value = ''; $('#fPlanStudents').value = ''; $('#fStudentsAuto').checked = true; $('#reportedStudentsNote').textContent = '';
   setPlanModules([]);
-  setPlanAddons([]);
+  setPlanAddons([]); setExtras(null);
   updatePlanModulesUI();
   $('#apiKeyField').style.display = 'none';
   $('#envSnippetField').style.display = 'none';
@@ -2588,7 +2610,7 @@ function openEditModal(id) {
   $('#fStudentsAuto').checked = s.studentsAuto !== false;
   $('#reportedStudentsNote').textContent = s.reportedStudents != null ? "The school's ERP reports " + s.reportedStudents + ' active students' + (s.reportedStudentsAt ? ' (updated ' + new Date(s.reportedStudentsAt).toLocaleString('en-IN') + ')' : '') + '. The typed number above is used only when automatic is off, or until the ERP has reported.' : "The ERP has not reported a student count yet (it does so every few minutes once it has the latest ERP update). The typed number above is used until then.";
   setPlanModules(s.planModules || []);
-  setPlanAddons(s.planAddons || []);
+  setPlanAddons(s.planAddons || []); setExtras(s.billingExtras);
   updatePlanModulesUI();
   $('#fErpUrl').value = s.erpUrl || '';
   $('#fWebsiteUrl').value = s.websiteUrl || '';
@@ -2705,6 +2727,7 @@ $('#schoolForm').addEventListener('submit', async (e) => {
     studentsAuto: $('#fStudentsAuto').checked,
     planModules: getSelectedPlanModules(),
     planAddons: getSelectedPlanAddons(),
+    billingExtras: getExtras(),
     erpUrl: $('#fErpUrl').value,
     websiteUrl: $('#fWebsiteUrl').value,
     status: $('#fStatus').value,
@@ -3505,6 +3528,10 @@ function itemChoices(schoolId) {
     const a = Object.assign({}, ADDON_DEFAULTS[k], ((c.addons || {})[k] || {}));
     return ['addon:' + k, PLAN_ADDON_LABELS[k] + ', yearly' + (a.unit === 'school' ? '' : ' (' + ADDON_UNIT_NOTE[a.unit] + ')') + (a.setup > 0 ? ' + one-time setup ' + fmtMoney(a.setup) : ''), a.rate, 'subscription'];
   }) });
+  out.push({ g: 'Website and domain (yearly)', items: [
+    ['domain', 'Domain name, yearly renewal', (c.domain || {}).rate != null ? c.domain.rate : 1500, 'subscription'],
+    ['website', 'Website care: hosting, SSL, backup and small updates, yearly', (c.tiers && c.tiers.website_only ? c.tiers.website_only.min : TIER_DEFAULTS.website_only.min), 'subscription'],
+  ] });
   out.push({ g: 'Other', items: [
     ['agreed', 'Yearly hosting and annual maintenance (this school\'s agreed amount)', sc.billingAmount > 0 ? sc.billingAmount : null, 'subscription'],
     ['custom', 'Something else (type your own item and price)', 0, 'other'],
@@ -3743,6 +3770,7 @@ makeModal('priceModalOv', `
   <div class="field"><label>All + website</label><input type="number" id="pr_su_allw" min="0"></div></div>
   <div class="modal-sub" style="margin:10px 0 6px;"><b>Add-ons</b>, price per year (₹). "Per bus" and "per student" add-ons are multiplied; the minimum applies. Setup is charged once.</div>
   <div id="pr_addons" style="overflow-x:auto; margin-bottom:12px;"></div>
+  <div class="field" style="max-width:320px;"><label>Domain name, when billed as its own yearly line (₹ per year)</label><input type="number" id="pr_domain" min="0" step="50" placeholder="1500"><div class="school-notes" style="font-size:0.74rem;">Used when you choose "Domain name as a separate line" in a quote. The website price can also include the domain.</div></div>
   <div style="background:#fff; border:1.5px dashed #F5A623; border-radius:10px; padding:10px 12px; margin-bottom:12px;">
     <div style="font-weight:600; font-size:0.85rem; color:#A85F0B;">Market price change (all plans and add-ons at once)</div>
     <div class="modal-sub" style="margin:2px 0 8px;">Type a percentage (use a minus to lower prices). The boxes above change so you can check them. Nothing is saved until you press Save. Quotations and bills already made keep their old prices.</div>
@@ -3802,12 +3830,12 @@ let PR_UNDO = null;
 $('#pr_pctgo').addEventListener('click', () => {
   const pct = Number($('#pr_pct').value), step = Number($('#pr_round').value) || 1;
   if (!$('#pr_pct').value || isNaN(pct) || pct <= -90 || pct > 300) { showToast('Type a percentage between -90 and 300.'); return; }
-  const boxes = Array.from(document.querySelectorAll('#pr_tiers [data-tier], #pr_addons [data-addon]'));
+  const boxes = Array.from(document.querySelectorAll('#pr_tiers [data-tier], #pr_addons [data-addon], #pr_domain'));
   PR_UNDO = boxes.map(b => [b, b.value]);
   let n = 0;
   boxes.forEach(b => {
     const cur = Number(b.value); if (b.value === '' || !(cur > 0)) return;
-    const perUnit = b.dataset.f === 'rate' && (b.dataset.tier ? b.dataset.tier !== 'website_only' : ADDON_DEFAULTS[b.dataset.addon].unit !== 'school') || b.dataset.f === 'setupRate';
+    const perUnit = b.id !== 'pr_domain' && b.dataset.f === 'rate' && (b.dataset.tier ? b.dataset.tier !== 'website_only' : ADDON_DEFAULTS[b.dataset.addon].unit !== 'school') || (b.id !== 'pr_domain' && b.dataset.f === 'setupRate');
     const raw = cur * (1 + pct / 100), v = perUnit ? Math.round(raw) : Math.round(raw / step) * step;
     b.value = Math.max(0, v); n++;
   });
@@ -3824,6 +3852,7 @@ function openPricingModal() {
   document.querySelectorAll('#pr_mods [data-pm]').forEach(i => { i.value = v(c.moduleYearly[i.dataset.pm]); });
   document.querySelectorAll('#pr_tiers [data-tier]').forEach(i => { i.value = v(((c.tiers || {})[i.dataset.tier] || TIER_DEFAULTS[i.dataset.tier])[i.dataset.f]); });
   document.querySelectorAll('#pr_addons [data-addon]').forEach(i => { i.value = v(Object.assign({}, ADDON_DEFAULTS[i.dataset.addon], (c.addons || {})[i.dataset.addon])[i.dataset.f]); });
+  $('#pr_domain').value = v((c.domain || {}).rate != null ? c.domain.rate : 1500);
   $('#pr_gst').checked = !!c.gstEnabled; $('#pr_rate').value = c.gstRate; $('#pr_gstin').value = c.gstin || ''; $('#pr_pan').value = c.pan || '';
   $('#pr_due').value = c.dueDays; $('#pr_qv').value = c.quoteValidityDays; $('#pr_terms').value = c.terms || '';
   $('#pr_sgn').value = c.signatoryName || ''; $('#pr_sgt').value = c.signatoryTitle || ''; $('#pr_udy').value = c.udyam || ''; PR_IMG.sig = c.signatureImage || ''; PR_IMG.seal = c.sealImage || ''; PR_IMG.qr = c.qrImage || ''; prShowImg('sig'); prShowImg('seal'); prShowImg('qr');
@@ -3839,7 +3868,7 @@ $('#pr_save').addEventListener('click', async () => {
     settingsCache = await api('/api/settings', { method: 'PUT', body: {
       contactEmail: $('#bz_email').value, contactPhone: $('#bz_phone').value, contactWhatsapp: s.contactWhatsapp, companyName: $('#bz_name').value, companyAddress: $('#bz_addr').value, paymentDetails: $('#bz_pay').value,
       defaultPriceErpAllModules: $('#pr_all').value, defaultPriceErpAllModulesWebsite: $('#pr_allw').value,
-      billingConfig: { signatoryName: $('#pr_sgn').value, signatoryTitle: $('#pr_sgt').value, udyam: $('#pr_udy').value, signatureImage: PR_IMG.sig, sealImage: PR_IMG.seal, qrImage: PR_IMG.qr, moduleYearly, tiers, addons, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
+      billingConfig: { signatoryName: $('#pr_sgn').value, signatoryTitle: $('#pr_sgt').value, udyam: $('#pr_udy').value, signatureImage: PR_IMG.sig, sealImage: PR_IMG.seal, qrImage: PR_IMG.qr, moduleYearly, tiers, addons, domain: { rate: $('#pr_domain').value }, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
         gstEnabled: $('#pr_gst').checked, gstRate: $('#pr_rate').value, gstin: $('#pr_gstin').value, pan: $('#pr_pan').value, dueDays: $('#pr_due').value, quoteValidityDays: $('#pr_qv').value, terms: $('#pr_terms').value },
     } });
     closeM('priceModalOv'); showToast('Billing setup saved.'); renderSetupHint();
@@ -4006,7 +4035,10 @@ makeModal('qcModalOv', `
   <div id="qc_planinfo" class="school-notes" style="margin:-4px 0 10px;"></div>
   <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="qc_web" style="width:auto;"> Add website, hosting and domain (yearly)</label></div>
   <div id="qc_webrow" class="grid-2" style="display:none;"><div class="field"><label>Yearly price (₹)</label><input type="number" id="qc_webamt" min="0" step="50"></div>
-  <div class="field"><label style="display:flex; gap:8px; align-items:center; margin-top:22px;"><input type="checkbox" id="qc_dom" checked style="width:auto;"> Domain renewal is included</label></div></div>
+  </div>
+  <div class="grid-2"><div class="field"><label>Domain name</label><select id="qc_dmode"><option value="included">Included in the website price</option><option value="separate">Separate yearly line</option><option value="none">School looks after its own domain</option></select></div>
+  <div id="qc_dmrow" style="display:none;"><div class="field"><label>Domain price per year (₹)</label><input type="number" id="qc_damt" min="0" step="50"></div></div></div>
+  <div id="qc_dnrow" class="field" style="display:none;"><label>Domain name (shown on the bill, optional)</label><input type="text" id="qc_dname" maxlength="80" placeholder="e.g. sunriseschool.in"></div>
   <div class="field"><label>Add-ons</label><div id="qc_addons" style="display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; font-size:0.82rem;"></div></div>
   <div class="field" id="qc_busrow" style="display:none;"><label>Number of school buses</label><input type="number" id="qc_buses" min="0" step="1" placeholder="At least 3 are charged"></div>
   <div class="grid-2"><div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="qc_lock" style="width:auto;"> 3-year price lock (10% off the yearly plan fee)</label></div>
@@ -4021,11 +4053,13 @@ const QC_PLANS = ['basic', 'core', 'complete', 'complete_website', 'college', 'w
 function qcRead() {
   return { plan: $('#qc_plan').value, students: $('#qc_students').value, addons: Array.from(document.querySelectorAll('.qc-addon:checked')).map(c => c.value), buses: $('#qc_buses').value,
     lock3: $('#qc_lock').checked, addonBundle: $('#qc_bundle').checked, extraDiscount: $('#qc_disc').value, gst: $('#qc_gst').checked, gstRate: cfgNow().gstRate,
-    website: { on: $('#qc_web').checked, amount: $('#qc_webamt').value === '' ? null : $('#qc_webamt').value, domain: $('#qc_dom').checked } };
+    website: { on: $('#qc_web').checked, amount: $('#qc_webamt').value === '' ? null : $('#qc_webamt').value },
+    domainMode: $('#qc_dmode').value, domainAmount: $('#qc_damt').value === '' ? null : $('#qc_damt').value, domainName: $('#qc_dname').value };
 }
 function qcSchedule() { clearTimeout(QC_TIMER); QC_TIMER = setTimeout(qcRun, 200); }
 async function qcRun() {
   const inp = qcRead(), seq = ++QC_SEQ;
+  $('#qc_dmrow').style.display = inp.domainMode === 'separate' ? 'block' : 'none'; $('#qc_dnrow').style.display = inp.domainMode === 'separate' ? 'block' : 'none';
   $('#qc_webrow').style.display = $('#qc_web').checked && inp.plan !== 'website_only' && inp.plan !== 'complete_website' ? 'grid' : 'none';
   $('#qc_busrow').style.display = inp.addons.includes('bustrack') ? 'block' : 'none';
   try {
@@ -4065,13 +4099,13 @@ function openQuoteCalc() {
   $('#qc_plan').innerHTML = '<option value="">Choose a plan…</option>' + QC_PLANS.map(k => `<option value="${k}">${esc(PLAN_TYPE_LABELS[k])}${k !== 'starter' && k !== 'website_only' ? ' — ₹' + tiers[k].rate + ' per student, minimum ₹' + Number(tiers[k].min).toLocaleString('en-IN') : ''}</option>`).join('');
   $('#qc_addons').innerHTML = Object.keys(PLAN_ADDON_LABELS).map(k => { const a = Object.assign({}, ADDON_DEFAULTS[k], (c.addons || {})[k]); return `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" class="qc-addon" value="${k}" style="width:auto;"> ${esc(PLAN_ADDON_LABELS[k])} <span class="school-notes">₹${Number(a.rate).toLocaleString('en-IN')} ${esc(ADDON_UNIT_NOTE[a.unit])}</span></label>`; }).join('');
   document.querySelectorAll('.qc-addon').forEach(cb => cb.addEventListener('change', qcSchedule));
-  $('#qc_students').value = ''; $('#qc_plan').value = ''; $('#qc_web').checked = false; $('#qc_webamt').value = (tiers.website_only || {}).min || ''; $('#qc_dom').checked = true;
+  $('#qc_students').value = ''; $('#qc_plan').value = ''; $('#qc_web').checked = false; $('#qc_webamt').value = (tiers.website_only || {}).min || ''; $('#qc_dmode').value = 'included'; $('#qc_damt').value = (c.domain || {}).rate != null ? c.domain.rate : 1500; $('#qc_dname').value = '';
   $('#qc_buses').value = ''; $('#qc_lock').checked = false; $('#qc_bundle').checked = true; $('#qc_disc').value = 0;
   $('#qc_gst').checked = !!c.gstEnabled; $('#qc_gsttext').textContent = c.gstEnabled ? 'Add GST ' + c.gstRate + '%' : 'Add GST (switch it on in Billing setup once registered)';
   QC = null; $('#qc_out').innerHTML = '<span class="school-notes">Enter the students and choose a plan.</span>'; $('#qc_err').style.display = 'none'; $('#qc_webrow').style.display = 'none'; $('#qc_busrow').style.display = 'none'; $('#qc_planinfo').textContent = '';
   openM('qcModalOv');
 }
-['qc_students', 'qc_plan', 'qc_web', 'qc_webamt', 'qc_dom', 'qc_buses', 'qc_lock', 'qc_bundle', 'qc_disc', 'qc_gst'].forEach(id => { $('#' + id).addEventListener('input', qcSchedule); $('#' + id).addEventListener('change', qcSchedule); });
+['qc_students', 'qc_plan', 'qc_web', 'qc_webamt', 'qc_dmode', 'qc_damt', 'qc_dname', 'qc_buses', 'qc_lock', 'qc_bundle', 'qc_disc', 'qc_gst'].forEach(id => { $('#' + id).addEventListener('input', qcSchedule); $('#' + id).addEventListener('change', qcSchedule); });
 $('#btnQuoteCalc').addEventListener('click', openQuoteCalc);
 $('#qc_close').addEventListener('click', () => closeM('qcModalOv'));
 $('#qc_copy').addEventListener('click', async () => {
@@ -4177,7 +4211,7 @@ function obPlanCode() {
 // The launch wizard uses the same calculator as the Quote calculator, so a school's first bill always matches the quote. Older plan types keep the old price list path.
 async function obCalcRun() {
   if (!TIER_KEYS.includes(OB.planType)) { OB.calc = null; return; }
-  try { OB.calc = await api('/api/billing/quote-calc', { method: 'POST', body: { plan: OB.planType, students: OB.students, addons: OB.addons || [], buses: OB.buses, lock3: !!OB.lock3, addonBundle: true, website: { on: !!OB.web, amount: OB.webAmt === '' ? null : OB.webAmt, domain: true } } }); }
+  try { OB.calc = await api('/api/billing/quote-calc', { method: 'POST', body: { plan: OB.planType, students: OB.students, addons: OB.addons || [], buses: OB.buses, lock3: !!OB.lock3, addonBundle: true, website: { on: !!OB.web, amount: OB.webAmt === '' ? null : OB.webAmt }, domainMode: OB.dmode || 'included', domainAmount: OB.dmode === 'separate' && OB.damt !== '' && OB.damt != null ? OB.damt : null, domainName: OB.dname || '' } }); }
   catch (e) { OB.calc = null; }
 }
 async function obPreview() {
@@ -4224,8 +4258,10 @@ function obDraw() {
     const calcOpts = cc ? `<div style="background:#F5F5FB; border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:0.82rem;">
         ${OB.planType !== 'website_only' && OB.planType !== 'starter' ? `<label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="ob_lock" ${OB.lock3 ? 'checked' : ''} style="width:auto;"> 3-year price lock (10% off the yearly plan fee, setup not discounted)</label>` : ''}
         ${OB.planType !== 'website_only' && OB.planType !== 'complete_website' ? `<label style="display:flex; gap:8px; align-items:center; margin-top:4px;"><input type="checkbox" id="ob_web" ${OB.web ? 'checked' : ''} style="width:auto;"> Add website, hosting and domain (yearly) <input type="number" id="ob_webamt" min="0" step="50" value="${esc(OB.webAmt === '' ? ((cfgNow().tiers || {}).website_only || TIER_DEFAULTS.website_only).min : OB.webAmt)}" style="width:110px; margin-left:6px;${OB.web ? '' : ' display:none;'}"></label>` : ''}
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;">Domain name: <select id="ob_dmode" style="width:auto;"><option value="included" ${(OB.dmode || 'included') === 'included' ? 'selected' : ''}>included in the website price</option><option value="separate" ${OB.dmode === 'separate' ? 'selected' : ''}>separate yearly line</option><option value="none" ${OB.dmode === 'none' ? 'selected' : ''}>school looks after it</option></select>
+          ${OB.dmode === 'separate' ? `<input type="number" id="ob_damt" min="0" step="50" value="${esc(OB.damt === '' || OB.damt == null ? ((cfgNow().domain || {}).rate != null ? cfgNow().domain.rate : 1500) : OB.damt)}" style="width:100px;"> <input type="text" id="ob_dname" maxlength="80" value="${esc(OB.dname || '')}" placeholder="domain, e.g. school.in" style="width:160px;">` : ''}</div>
         ${cc.calc.warnings.map(w => `<div style="color:#A85F0B; margin-top:4px;">⚠ ${esc(w)}</div>`).join('')}
-        <div class="school-notes" style="margin-top:4px;">Add-on discount (10% for 3 or more add-ons) is added automatically. Yearly renewal bills are made from the price list for the plan only. Add the add-ons, website and lock lines by hand when you renew.</div></div>` : '';
+        <div class="school-notes" style="margin-top:4px;">Add-on discount (10% for 3 or more add-ons) is added automatically. Yearly renewal bills will follow what you choose here (add-ons, website, domain and the 3-year lock).</div></div>` : '';
     b.innerHTML = `<p class="modal-sub">From your price list for <b>${esc(OB_PLANS.find(p => p[0] === OB.planType)[2])}</b>:</p>
       <table style="width:100%; font-size:0.85rem; margin-bottom:8px;"><tbody>${cc ? calcRows : (lines.map(l => `<tr><td>${esc(l.description)}</td><td class="r" style="text-align:right;">${money2(l.amount)}</td></tr>`).join('') || '<tr><td>No prices set yet.</td></tr>')}</tbody></table>
       ${calcOpts}
@@ -4241,6 +4277,7 @@ function obDraw() {
     const lk = document.getElementById('ob_lock'); if (lk) lk.addEventListener('change', redo);
     const wb = document.getElementById('ob_web'); if (wb) wb.addEventListener('change', redo);
     const wa = document.getElementById('ob_webamt'); if (wa) wa.addEventListener('change', redo);
+    ['ob_dmode', 'ob_damt', 'ob_dname'].forEach(id => { const e = document.getElementById(id); if (e) e.addEventListener('change', redo); });
   } else {
     const r = OB.result, s = r.school;
     const lines = ['VENDOR_DASHBOARD_URL=' + location.origin, 'VENDOR_SCHOOL_ID=' + s.id, 'VENDOR_API_KEY=' + s.apiKey, 'SCHOOL_PLAN=' + obPlanCode()].join('\n');
@@ -4262,7 +4299,7 @@ function obDraw() {
   }
 }
 function openOnboard() {
-  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], addons: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, calc: null, lock3: false, web: false, webAmt: '', result: null };
+  OB = { step: 0, kind: 'school', students: '', planType: 'complete_website', modules: [], addons: [], name: '', cname: '', phone: '', email: '', gstin: '', addr: '', erpUrl: '', webUrl: '', yearly: null, bill: 'invoice', preview: null, calc: null, lock3: false, web: false, webAmt: '', dmode: 'included', damt: '', dname: '', result: null };
   obDraw(); openM('obModalOv');
 }
 $('#btnOnboard').addEventListener('click', openOnboard);
@@ -4272,7 +4309,7 @@ function obCollect() {
   const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : null; };
   if (OB.step === 0) { const st = g('ob_students'); if (st != null) OB.students = st; }
   if (OB.step === 1) { OB.name = g('ob_name'); OB.cname = g('ob_cname'); OB.phone = g('ob_phone'); OB.email = g('ob_email'); OB.gstin = g('ob_gstin'); OB.addr = g('ob_addr'); OB.erpUrl = g('ob_erpurl') || ''; const w = g('ob_weburl'); OB.webUrl = w || ''; }
-  if (OB.step === 2) { OB.yearly = g('ob_yearly'); const lk = document.getElementById('ob_lock'); if (lk) OB.lock3 = lk.checked; const wb = document.getElementById('ob_web'); if (wb) OB.web = wb.checked; const wa = document.getElementById('ob_webamt'); if (wa && wa.value !== '') OB.webAmt = wa.value; const bu = g('ob_buses'); if (bu != null) OB.buses = bu; const r = document.querySelector('input[name="ob_bill"]:checked'); if (r) OB.bill = r.value; }
+  if (OB.step === 2) { OB.yearly = g('ob_yearly'); const lk = document.getElementById('ob_lock'); if (lk) OB.lock3 = lk.checked; const wb = document.getElementById('ob_web'); if (wb) OB.web = wb.checked; const wa = document.getElementById('ob_webamt'); if (wa && wa.value !== '') OB.webAmt = wa.value; const bu = g('ob_buses'); if (bu != null) OB.buses = bu; const dm = document.getElementById('ob_dmode'); if (dm) OB.dmode = dm.value; const da = document.getElementById('ob_damt'); if (da) OB.damt = da.value; const dn = document.getElementById('ob_dname'); if (dn) OB.dname = dn.value; const r = document.querySelector('input[name="ob_bill"]:checked'); if (r) OB.bill = r.value; }
 }
 $('#ob_next').addEventListener('click', async () => {
   const err = $('#ob_err'); err.style.display = 'none';
@@ -4292,6 +4329,7 @@ $('#ob_next').addEventListener('click', async () => {
       const school = await api('/api/schools', { method: 'POST', body: {
         name: OB.name, kind: OB.kind, status: 'temporary', erpUrl: OB.erpUrl || null, websiteUrl: OB.webUrl || null, contactName: OB.cname, contactPhone: OB.phone, contactEmail: OB.email,
         planType: OB.planType, planStudents: TIER_KEYS.includes(OB.planType) ? OB.students : undefined, planModules: OB.planType === 'erp_selected_modules' ? OB.modules : [], planAddons: OB.addons || [],
+        billingExtras: TIER_KEYS.includes(OB.planType) ? { lock3: !!OB.lock3, website: { on: !!OB.web || OB.planType === 'website_only', amount: (OB.web || OB.planType === 'website_only') && OB.webAmt !== '' ? OB.webAmt : null }, domain: { mode: OB.dmode || 'included', amount: OB.dmode === 'separate' && OB.damt !== '' && OB.damt != null ? OB.damt : null, name: OB.dname || '' }, buses: OB.buses || null } : undefined,
         billingPlan: OB_PLANS.find(p => p[0] === OB.planType)[2], billingAmount: yearly || null, billingCycle: 'annual',
       } });
       if (OB.addr || OB.gstin) await api('/api/schools/' + school.id + '/billing-info', { method: 'PUT', body: { billingAddress: OB.addr, schoolGstin: OB.gstin } });

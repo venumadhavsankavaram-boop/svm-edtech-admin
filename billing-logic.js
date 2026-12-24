@@ -99,6 +99,7 @@ export function defaultBillingConfig() {
     setupFees: { erp_selected_modules: null, erp_all_modules: null, erp_all_modules_website: null },
     tiers: JSON.parse(JSON.stringify(TIER_DEFAULTS)),
     addons: JSON.parse(JSON.stringify(ADDON_DEFAULTS)),
+    domain: { rate: 1500 },
     gstEnabled: false,
     gstRate: 18,
     gstin: '',
@@ -132,6 +133,8 @@ export function cleanBillingConfig(input, current) {
     const pick = f => (f in id ? num(id[f]) : num(bd[f]));
     out.addons[k] = { unit: ADDON_DEFAULTS[k].unit, rate: pick('rate') ?? 0, min: pick('min') ?? 0, setup: pick('setup') ?? 0 };
   }
+  const bdm = Object.assign({ rate: 1500 }, base.domain || {}), idm = i.domain || {};
+  out.domain = { rate: ('rate' in idm ? num(idm.rate) : num(bdm.rate)) ?? 0 };
   for (const p of LEGACY_PLAN_TYPES) out.setupFees[p] = i.setupFees && p in i.setupFees ? num(i.setupFees[p]) : (base.setupFees || {})[p] ?? null;
   out.gstEnabled = i.gstEnabled != null ? !!i.gstEnabled : !!base.gstEnabled;
   const rate = i.gstRate != null && i.gstRate !== '' ? Number(i.gstRate) : base.gstRate;
@@ -259,14 +262,15 @@ export function quoteCalc(input, cfg) {
   const students = Math.min(100000, Math.max(0, Math.floor(Number(i.students) || 0)));
   const lines = [], rows = [], warnings = [];
   const inrf = n => 'Rs ' + Math.round(n).toLocaleString('en-IN');
-  const out = { plan, students, lines, rows, warnings, planYearly: 0, planSetup: 0, addonYearly: 0, addonSetup: 0, websiteYearly: 0, lockDiscount: 0, bundleDiscount: 0, extraDiscount: 0, discount: 0, subtotal: 0, firstYear: 0, yearlyAfter: 0, threeYear: null, discountNote: '' };
+  const out = { plan, students, lines, rows, warnings, planYearly: 0, planSetup: 0, addonYearly: 0, addonSetup: 0, websiteYearly: 0, domainYearly: 0, lockDiscount: 0, bundleDiscount: 0, extraDiscount: 0, discount: 0, subtotal: 0, firstYear: 0, yearlyAfter: 0, threeYear: null, discountNote: '' };
   if (!plan) { warnings.push('Choose a plan first.'); return out; }
   if (plan !== 'website_only' && students < 1) { warnings.push('Enter the number of students.'); return out; }
   if (students > 3000) warnings.push('More than 3,000 students: the price list says to give a written quote for schools this big. Check the figures before sending.');
   const websiteIncluded = plan === 'complete_website';
   const W = i.website || {};
-  const domain = W.domain !== false;
-  const webDesc = 'Yearly website care: hosting' + (domain ? ', domain name' : '') + ', SSL padlock, backup and small updates';
+  // The domain name can be inside the website fee ('included'), billed as its own yearly line ('separate'), or left to the school ('none').
+  const dmode = ['included', 'separate', 'none'].includes(i.domainMode) ? i.domainMode : (W.domain !== false ? 'included' : 'none');
+  const webDesc = 'Yearly website care: hosting' + (dmode === 'included' ? ', domain name' : '') + ', SSL padlock, backup and small updates';
   const webAmount = W.amount != null && W.amount !== '' && !isNaN(Number(W.amount)) ? Math.max(0, r2(W.amount)) : null;
   // 1. the plan
   if (plan === 'website_only') {
@@ -303,6 +307,17 @@ export function quoteCalc(input, cfg) {
       }
     }
   }
+  // 2b. the domain name as its own yearly line (any plan)
+  if (dmode === 'separate') {
+    const dRate = i.domainAmount != null && i.domainAmount !== '' && !isNaN(Number(i.domainAmount)) ? Math.max(0, r2(i.domainAmount)) : Math.max(0, num((c.domain || {}).rate) ?? 0);
+    if (!(dRate > 0)) warnings.push('The domain price is 0, so no domain line was added. Set the domain price in Billing setup, or type it.');
+    else {
+      const nm = String(i.domainName || '').trim().slice(0, 80);
+      out.domainYearly = dRate;
+      lines.push({ kind: 'subscription', description: 'Domain name, yearly renewal' + (nm ? ' (' + nm + ')' : ''), qty: 1, rate: dRate, amount: dRate });
+      rows.push({ label: 'Domain name, yearly', amount: dRate, note: 'Charged separately' + (i.domainAmount != null && i.domainAmount !== '' ? ', price you entered' : ', price list') });
+    }
+  }
   // 3. add-ons
   const keys = (Array.isArray(i.addons) ? i.addons : []).filter(k => ADDON_LABELS[k]);
   const al = addonLines(keys, c, { students, buses: i.buses });
@@ -334,12 +349,57 @@ export function quoteCalc(input, cfg) {
   // 5. the figures a school asks about
   out.firstYear = r2(subtotal - disc);
   const setupTotal = r2(out.planSetup + out.addonSetup);
-  const yearlyGross = r2(out.planYearly + out.addonYearly + out.websiteYearly);
+  const yearlyGross = r2(out.planYearly + out.addonYearly + out.websiteYearly + out.domainYearly);
   out.yearlyAfter = r2(yearlyGross - out.lockDiscount - out.bundleDiscount);
   if (lockOn) out.threeYear = r2(setupTotal + out.yearlyAfter * 3);
   out.setupTotal = setupTotal;
   if (disc >= subtotal && subtotal > 0) warnings.push('Discounts are as large as the total.');
   return out;
+}
+
+// What a school agreed beyond its plan, kept on the school so every yearly renewal bill follows it.
+// extras = { lock3, lockUntil, lockedRates:{tiers:{plan:{rate,min,setupRate,setupMin}},addons:{key:{...}}}, website:{on,amount}, domain:{mode,amount,name}, buses }
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function cleanExtras(v) {
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  const e = v && typeof v === 'object' ? v : {};
+  const out = { lock3: !!e.lock3, lockUntil: typeof e.lockUntil === 'string' && DAY.test(e.lockUntil) ? e.lockUntil : null, lockedRates: null, website: { on: !!(e.website && e.website.on), amount: num(e.website && e.website.amount) }, domain: { mode: 'included', amount: null, name: '' }, buses: null };
+  const d = e.domain || {};
+  out.domain = { mode: ['included', 'separate', 'none'].includes(d.mode) ? d.mode : 'included', amount: num(d.amount), name: String(d.name || '').trim().slice(0, 80) };
+  const b = parseInt(e.buses, 10); out.buses = !isNaN(b) && b > 0 ? Math.min(b, 1000) : null;
+  if (out.lock3 && e.lockedRates && typeof e.lockedRates === 'object') {
+    const lr = { tiers: {}, addons: {} };
+    for (const t of TIER_KEYS) { const x = (e.lockedRates.tiers || {})[t]; if (x) lr.tiers[t] = { rate: num(x.rate) ?? 0, min: num(x.min) ?? 0, setupRate: num(x.setupRate) ?? 0, setupMin: num(x.setupMin) ?? 0 }; }
+    for (const k of ADDON_KEYS) { const x = (e.lockedRates.addons || {})[k]; if (x) lr.addons[k] = { unit: ADDON_DEFAULTS[k].unit, rate: num(x.rate) ?? 0, min: num(x.min) ?? 0, setup: num(x.setup) ?? 0 }; }
+    out.lockedRates = lr;
+  }
+  if (!out.lock3) out.lockUntil = null;
+  return out;
+}
+// The rates to freeze for a school that takes the 3-year lock: its plan's rates and its add-ons' rates as they are today.
+export function lockSnapshot(plan, addons, cfg) {
+  const c = Object.assign(defaultBillingConfig(), cfg || {});
+  const lr = { tiers: {}, addons: {} };
+  if (TIER_KEYS.includes(plan)) lr.tiers[plan] = Object.assign({}, TIER_DEFAULTS[plan], (c.tiers || {})[plan]);
+  for (const k of (addons || [])) if (ADDON_DEFAULTS[k]) lr.addons[k] = Object.assign({}, ADDON_DEFAULTS[k], (c.addons || {})[k]);
+  return lr;
+}
+// The yearly renewal bill for a per-student school: the plan, its add-ons, the website and domain it agreed, and the 3-year lock
+// (the locked rates and the 10% off) while the lock is running. After the lock ends, today's price list applies.
+export function renewalLines({ plan, students, addons, extras, cfg, termStart }) {
+  const ex = cleanExtras(extras), c = Object.assign(defaultBillingConfig(), cfg || {});
+  const lockActive = !!(ex.lock3 && ex.lockUntil && termStart && termStart <= ex.lockUntil);
+  let use = c;
+  if (lockActive && ex.lockedRates) use = Object.assign({}, c, { tiers: Object.assign({}, c.tiers, ex.lockedRates.tiers), addons: Object.assign({}, c.addons, ex.lockedRates.addons) });
+  const calc = quoteCalc({ plan, students, addons, buses: ex.buses, lock3: lockActive, addonBundle: true, domainMode: ex.domain.mode, domainAmount: ex.domain.amount, domainName: ex.domain.name,
+    website: { on: ex.website.on, amount: ex.website.amount } }, use);
+  const lines = calc.lines.filter(l => l.kind === 'subscription');
+  const discount = r2(calc.lockDiscount + calc.bundleDiscount);
+  const notes = [];
+  if (calc.lockDiscount) notes.push('3-year price lock until ' + ex.lockUntil + ': 10% off the yearly plan fee at the locked rates.');
+  if (calc.bundleDiscount) notes.push('10% off for 3 or more add-ons.');
+  if (ex.lock3 && !lockActive) notes.push('The 3-year price lock has ended, so today\'s price list applies.');
+  return { lines, discount, notes: notes.join(' '), calc, lockActive, warnings: calc.warnings };
 }
 
 // Clean the lines a user typed or edited: only what is needed, amounts worked out here, never trusted from the browser.

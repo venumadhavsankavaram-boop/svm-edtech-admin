@@ -200,4 +200,42 @@ t('calculator: very large schools get a written-quote warning, a zero website pr
   assert.equal(z.lines.length, 2); assert.ok(z.warnings.length);
 });
 
+t('domain price defaults to 1,500 and is cleaned like other prices', () => {
+  assert.equal(B.cleanBillingConfig({}, null).domain.rate, 1500);
+  assert.equal(B.cleanBillingConfig({ domain: { rate: '1800' } }, null).domain.rate, 1800);
+  assert.equal(B.cleanBillingConfig({ domain: { rate: -5 } }, null).domain.rate, 0);
+  assert.equal(B.cleanBillingConfig({ domain: { rate: 'abc' } }, B.cleanBillingConfig({ domain: { rate: 900 } })).domain.rate, 0);
+});
+t('calculator: domain as a separate line, included, or left to the school', () => {
+  const sep = B.quoteCalc({ plan: 'core', students: 180, domainMode: 'separate', domainName: 'x.in' }, null);
+  assert.equal(sep.domainYearly, 1500); assert.equal(sep.yearlyAfter, 10500); assert.ok(sep.lines.some(l => /Domain name/.test(l.description) && /x\.in/.test(l.description)));
+  const typed = B.quoteCalc({ plan: 'core', students: 180, domainMode: 'separate', domainAmount: 1200 }, null);
+  assert.equal(typed.domainYearly, 1200);
+  const inc = B.quoteCalc({ plan: 'core', students: 180, website: { on: true, amount: 6000 }, domainMode: 'included' }, null);
+  assert.equal(inc.domainYearly, 0); assert.ok(/domain name/.test(inc.lines.find(l => /website care/i.test(l.description)).description));
+  const none = B.quoteCalc({ plan: 'core', students: 180, website: { on: true, amount: 6000 }, domainMode: 'none' }, null);
+  assert.ok(!/domain name/.test(none.lines.find(l => /website care/i.test(l.description)).description));
+  assert.equal(B.quoteCalc({ plan: 'website_only', website: { amount: 6000 }, domainMode: 'separate' }, null).yearlyAfter, 7500);
+});
+t('lock discount never touches the domain or website lines', () => {
+  const r = B.quoteCalc({ plan: 'core', students: 180, lock3: true, website: { on: true, amount: 6000 }, domainMode: 'separate' }, null);
+  assert.equal(r.lockDiscount, 900); assert.equal(r.yearlyAfter, 9000 - 900 + 6000 + 1500);
+});
+t('renewal follows what was agreed: add-ons, website, domain and the 3-year lock at locked rates', () => {
+  const cfgNow = B.cleanBillingConfig({ tiers: { core: { rate: 60, min: 12000 } } }, null);
+  const snap = B.lockSnapshot('core', ['scouts'], null);
+  const ex = { lock3: true, lockUntil: '2029-12-23', lockedRates: snap, website: { on: true, amount: 6000 }, domain: { mode: 'separate', amount: 1500 } };
+  const r = B.renewalLines({ plan: 'core', students: 180, addons: ['scouts'], extras: ex, cfg: cfgNow, termStart: '2027-12-24' });
+  assert.deepEqual(r.lines.map(l => l.amount), [9000, 6000, 1500, 1500]); assert.equal(r.discount, 900); assert.ok(r.lockActive);
+  const after = B.renewalLines({ plan: 'core', students: 180, addons: ['scouts'], extras: ex, cfg: cfgNow, termStart: '2030-01-01' });
+  assert.equal(after.lines[0].amount, 12000); assert.equal(after.discount, 0); assert.ok(/ended/.test(after.notes));
+  const plain = B.renewalLines({ plan: 'core', students: 180, addons: [], extras: null, cfg: null, termStart: '2027-12-24' });
+  assert.deepEqual(plain.lines.map(l => l.amount), [9000]);
+});
+t('stored extras are cleaned: bad dates, junk modes and huge bus counts are dropped', () => {
+  const e = B.cleanExtras({ lock3: true, lockUntil: 'tomorrow', domain: { mode: 'weird', amount: -3 }, buses: 99999, website: { on: 1, amount: 'x' } });
+  assert.equal(e.lockUntil, null); assert.equal(e.domain.mode, 'included'); assert.equal(e.domain.amount, 0); assert.equal(e.buses, 1000); assert.equal(e.website.amount, null);
+  assert.equal(B.cleanExtras(null).lock3, false);
+});
+
 console.log('billing-logic: ' + n + ' passed');
