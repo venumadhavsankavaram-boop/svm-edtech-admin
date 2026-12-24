@@ -4087,6 +4087,7 @@ $('#qc_make').addEventListener('click', () => {
   $('#qt_disc').value = c.discount || 0; $('#qt_discnote').textContent = c.discountNote || '';
   $('#qt_gst').checked = !!r.gstApplicable; if (r.gstApplicable) $('#qt_rate').value = r.gstRate;
   const notes = [];
+  if (c.discountNote) notes.push('Discount: ' + c.discountNote + '.');
   if (c.lockDiscount) notes.push('3-year price lock: the yearly plan fee is 10% lower in each of the 3 years and stays fixed. Yearly after the first year: ' + money2(r.totalYearly) + '. Setup is not discounted.');
   if (c.threeYear != null) notes.push('Total for the 3 years: ' + money2(c.threeYear) + (r.gstApplicable ? ' before GST.' : '.'));
   $('#qt_notes').value = notes.join(' ');

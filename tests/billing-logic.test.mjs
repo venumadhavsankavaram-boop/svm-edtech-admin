@@ -193,5 +193,11 @@ t('calculator: extra discount is first year only and never goes below zero', () 
   assert.equal(r.firstYear, 9000 + 5400 - 500); assert.equal(r.yearlyAfter, 9000);
   assert.equal(B.quoteCalc({ plan: 'core', students: 180, extraDiscount: 99999999 }, null).firstYear, 0);
 });
+t('calculator: very large schools get a written-quote warning, a zero website price adds no empty line', () => {
+  assert.ok(B.quoteCalc({ plan: 'core', students: 3500 }, null).warnings.some(w => /written quote/.test(w)));
+  assert.ok(B.quoteCalc({ plan: 'core', students: 1e12 }, null).students <= 100000);
+  const z = B.quoteCalc({ plan: 'core', students: 180, website: { on: true, amount: 0 } }, null);
+  assert.equal(z.lines.length, 2); assert.ok(z.warnings.length);
+});
 
 console.log('billing-logic: ' + n + ' passed');

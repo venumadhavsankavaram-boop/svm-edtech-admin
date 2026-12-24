@@ -256,12 +256,13 @@ export function quoteCalc(input, cfg) {
   const c = Object.assign(defaultBillingConfig(), cfg || {});
   const i = input || {};
   const plan = isTier(i.plan) ? i.plan : null;
-  const students = Math.max(0, Math.floor(Number(i.students) || 0));
+  const students = Math.min(100000, Math.max(0, Math.floor(Number(i.students) || 0)));
   const lines = [], rows = [], warnings = [];
   const inrf = n => 'Rs ' + Math.round(n).toLocaleString('en-IN');
   const out = { plan, students, lines, rows, warnings, planYearly: 0, planSetup: 0, addonYearly: 0, addonSetup: 0, websiteYearly: 0, lockDiscount: 0, bundleDiscount: 0, extraDiscount: 0, discount: 0, subtotal: 0, firstYear: 0, yearlyAfter: 0, threeYear: null, discountNote: '' };
   if (!plan) { warnings.push('Choose a plan first.'); return out; }
   if (plan !== 'website_only' && students < 1) { warnings.push('Enter the number of students.'); return out; }
+  if (students > 3000) warnings.push('More than 3,000 students: the price list says to give a written quote for schools this big. Check the figures before sending.');
   const websiteIncluded = plan === 'complete_website';
   const W = i.website || {};
   const domain = W.domain !== false;
@@ -294,9 +295,12 @@ export function quoteCalc(input, cfg) {
     else if (W.on) {
       const t = Object.assign({}, TIER_DEFAULTS.website_only, (c.tiers || {}).website_only);
       const y = webAmount != null ? webAmount : t.min;
+      if (!(y > 0)) { warnings.push('The website price is 0, so no website line was added. Type the yearly price.'); }
+      else {
       out.websiteYearly = y;
       lines.push({ kind: 'subscription', description: webDesc, qty: 1, rate: y, amount: y });
       rows.push({ label: 'Website, hosting and domain, yearly', amount: y, note: webAmount != null ? 'Price you entered' : 'Price list, website only' });
+      }
     }
   }
   // 3. add-ons
