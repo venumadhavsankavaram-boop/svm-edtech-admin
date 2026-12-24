@@ -931,6 +931,7 @@ function cleanStudents(v) { const n = parseInt(v, 10); return v === '' || v == n
 // planModules } (both normalized/validated) or throws a 400-worthy message.
 // Optional add-ons a school can have on top of its plan. Unknown names are dropped.
 const PLAN_ADDON_KEYS = ['scouts', 'followup', 'biometric', 'bustrack', 'appraisal', 'retention', 'spoken', 'helperapp'];
+function cleanAddons(v) { return Array.isArray(v) ? PLAN_ADDON_KEYS.filter(k => v.includes(k)) : []; }
 // When a school takes the 3-year lock, freeze today's rates for its plan and add-ons and stamp when the lock ends.
 // A lock already stored is kept as it is (it never moves forward by itself), unless the lock is switched off.
 async function finalizeExtras(input, prev, planType, addons, startDay) {
@@ -953,7 +954,6 @@ async function finalizeExtras(input, prev, planType, addons, startDay) {
   if (planType && have.tiers && !have.tiers[planType] && snap.tiers[planType]) ex.lockedRates.tiers[planType] = snap.tiers[planType];
   return ex;
 }
-function cleanAddons(v) { return Array.isArray(v) ? PLAN_ADDON_KEYS.filter(k => v.includes(k)) : []; }
 function normalizePlanFields(planType, planModules) {
   const finalPlanType = planType || null;
   if (finalPlanType && !PLAN_TYPES.includes(finalPlanType)) {
