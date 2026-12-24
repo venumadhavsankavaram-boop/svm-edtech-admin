@@ -100,6 +100,9 @@ export function defaultBillingConfig() {
     tiers: JSON.parse(JSON.stringify(TIER_DEFAULTS)),
     addons: JSON.parse(JSON.stringify(ADDON_DEFAULTS)),
     domain: { rate: 1500 },
+    agreementVersion: 'v1, December 2026',
+    advancePercent: 50,
+    agreementText: '',
     gstEnabled: false,
     gstRate: 18,
     gstin: '',
@@ -136,6 +139,10 @@ export function cleanBillingConfig(input, current) {
   const bdm = Object.assign({ rate: 1500 }, base.domain || {}), idm = i.domain || {};
   out.domain = { rate: ('rate' in idm ? num(idm.rate) : num(bdm.rate)) ?? 0 };
   for (const p of LEGACY_PLAN_TYPES) out.setupFees[p] = i.setupFees && p in i.setupFees ? num(i.setupFees[p]) : (base.setupFees || {})[p] ?? null;
+  out.agreementVersion = String(i.agreementVersion != null ? i.agreementVersion : base.agreementVersion || '').trim().slice(0, 40) || 'v1, December 2026';
+  const ap = i.advancePercent != null && i.advancePercent !== '' ? Number(i.advancePercent) : Number(base.advancePercent);
+  out.advancePercent = isNaN(ap) ? 50 : Math.min(100, Math.max(0, Math.round(ap)));
+  out.agreementText = String(i.agreementText != null ? i.agreementText : base.agreementText || '').slice(0, 12000);
   out.gstEnabled = i.gstEnabled != null ? !!i.gstEnabled : !!base.gstEnabled;
   const rate = i.gstRate != null && i.gstRate !== '' ? Number(i.gstRate) : base.gstRate;
   out.gstRate = isNaN(rate) ? 18 : Math.min(28, Math.max(0, r2(rate)));
@@ -401,6 +408,52 @@ export function renewalLines({ plan, students, addons, extras, cfg, termStart })
   if (calc.bundleDiscount) notes.push('10% off for 3 or more add-ons.');
   if (ex.lock3 && !lockActive) notes.push('The 3-year price lock has ended, so today\'s price list applies.');
   return { lines, discount, notes: notes.join(' '), calc, lockActive, warnings: calc.warnings };
+}
+
+// The service agreement a school signs. This is plain-English starter text for a lawyer to review; the real wording can be replaced in Billing setup.
+// {company}, {school}, {advance} and {balance} are filled in when it is printed.
+export const DEFAULT_AGREEMENT_TEXT = [
+  '1. What we provide',
+  '{company} provides the school ERP and related services listed in Schedule 1 to {school}, for the term shown there. Anything not listed is not included. Extra work is quoted and agreed separately, in writing, before it starts.',
+  '2. Fees and payment',
+  'The one-time setup fee and the first-year fee are payable as shown in Schedule 1: {advance} before work starts and {balance} before the system is switched on for the school. Every later year is billed in full at least 15 days before the term ends, and is due within the number of days printed on the bill. If a payment is late, {company} may pause access after giving the school written notice, and will restore it as soon as the payment is received.',
+  '3. Price lock and price changes',
+  'If Schedule 1 shows a 3-year price lock, the plan and add-on rates stay as shown for those 3 years. Otherwise, rates may change at renewal, and the school will be told at least 30 days before the renewal bill.',
+  '4. Website and domain name',
+  'Where the website or domain name is part of Schedule 1, the school is the owner and registrant of its domain name. {company} manages hosting, security certificate and renewals for the school and will hand over all details if the agreement ends. Domain renewal is charged as shown in Schedule 1.',
+  '5. School data and privacy',
+  'All student, parent, staff and fee data belongs to the school. {company} uses it only to run the service for the school and does not sell or share it, except where the law requires. The school is responsible for the accuracy of what it enters and for who it gives logins to. Both sides will follow the Digital Personal Data Protection Act, 2023 and any other law that applies to them.',
+  '6. Backups and availability',
+  '{company} keeps regular backups as listed in Schedule 1 and works to keep the service running. It may be unavailable for short periods for maintenance or because of things outside its control, such as internet or power failures, or problems at the hosting company.',
+  '7. Support and changes',
+  'Support is given during working hours by phone, WhatsApp or email. Small fixes are free. Custom changes are charged at the rates in the quotation: half a day or a full day of work.',
+  '8. Ending the agreement',
+  'Either side may end the agreement at the end of a term by giving 30 days written notice. On ending, {company} will give the school a copy of its data in a standard format. Fees already paid for a term that has started are not refunded.',
+  '9. Responsibility',
+  '{company} is responsible only for the service described here. Its total liability for any claim is limited to the fees the school paid for the current term. Neither side is liable for indirect losses.',
+  '10. Law and disputes',
+  'This agreement is governed by the laws of India. The sides will first try to settle any dispute by talking. If that fails, the courts at the place where {company} is located will decide.',
+  '11. Whole agreement',
+  'This agreement, Schedule 1 and the signed quotation are the whole agreement. Any change must be in writing and signed by both sides.',
+].join('\n');
+export function agreementText(cfg, vars) {
+  const c = Object.assign(defaultBillingConfig(), cfg || {});
+  const raw = String(c.agreementText || '').trim() ? c.agreementText : DEFAULT_AGREEMENT_TEXT;
+  const v = vars || {};
+  return raw.replace(/\{(company|school|advance|balance)\}/g, (m, k) => (v[k] != null && v[k] !== '' ? String(v[k]) : m));
+}
+// The agreed terms kept with a quotation, so they can be copied to the school when the quote is accepted.
+export function cleanQuoteTerms(v) {
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  const t = v && typeof v === 'object' ? v : {};
+  if (!TIER_KEYS.includes(t.plan)) return null;
+  const n = parseInt(t.students, 10);
+  return {
+    plan: t.plan,
+    students: !isNaN(n) && n > 0 ? Math.min(n, 100000) : null,
+    addons: (Array.isArray(t.addons) ? t.addons : []).filter((k, i, a) => ADDON_KEYS.includes(k) && a.indexOf(k) === i),
+    extras: cleanExtras(t.extras),
+  };
 }
 
 // Clean the lines a user typed or edited: only what is needed, amounts worked out here, never trusted from the browser.

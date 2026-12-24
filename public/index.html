@@ -3395,19 +3395,32 @@ ${p.notes ? `<div class="muted">${esc(p.notes)}</div>` : ''}`;
   openDoc(docShell('Receipt ' + p.receiptNumber, 'PAYMENT RECEIPT', meta, body, balAfter <= 0.005 ? { text: 'PAID IN FULL', cls: 'paid' } : { text: 'RECEIVED', cls: 'part' }));
 }
 
-function printQuote(id) {
+// What the school pays from the second year, and over 3 years if it takes the lock: worked out from the terms saved on the quotation.
+async function quoteYearInfo(q) {
+  const t = q && q.terms; if (!t || !t.plan) return null;
+  const x = t.extras || {};
+  try {
+    const r = await api('/api/billing/quote-calc', { method: 'POST', body: { plan: t.plan, students: t.students, addons: t.addons || [], buses: x.buses, lock3: !!x.lock3, addonBundle: true, website: { on: !!(x.website && x.website.on), amount: x.website && x.website.amount }, domainMode: (x.domain || {}).mode, domainAmount: (x.domain || {}).amount, domainName: (x.domain || {}).name, gst: q.gstApplicable, gstRate: q.gstRate } });
+    return r;
+  } catch (e) { return null; }
+}
+async function printQuote(id) {
   const q = (quotesCache || []).find(x => x.id === id);
   if (!q) return;
   const c = cfgNow();
+  const yi = await quoteYearInfo(q);
+  const yearBox = yi ? `<div class="box" style="page-break-inside:avoid"><b>What you pay</b><br>Now, to start (setup + first year): <b>${money2(q.totalAmount)}</b>${yi.calc.setupTotal ? ' (setup ' + money2(yi.calc.setupTotal) + ' is paid once)' : ''}<br>Every year after the first: <b>${money2(yi.totalYearly)}</b>${yi.gstApplicable ? ' including GST' : ''}${yi.calc.threeYear != null ? '<br>With the 3-year price lock, the 3 years together come to <b>' + money2(yi.calc.threeYear) + '</b>' + (yi.gstApplicable ? ' before GST' : '') + ', and the rates stay fixed for those 3 years.' : ''}</div>` : '';
   const meta = `<div class="num">${esc(q.quoteNumber)}</div><div style="font-size:12px;margin-top:8px;opacity:.95">Date: ${dfmt(q.createdAt)}<br>Valid until: ${dfmt(q.validUntil)}</div>`;
   const contact = [q.partyContact, q.partyPhone, q.partyEmail].filter(Boolean).map(esc).join(' · ');
   const body = `${billedToHtml(q.partyName, q.partyAddress, null, contact ? `<br><span class="muted">${contact}</span>` : '').replace('Billed to', 'Quotation for')}
 ${linesTableHtml(q.lines, { ...q, amount: q.subtotal })}
+${yearBox}
 <div class="muted">Amount in words: <b>${esc(numWords(q.totalAmount))}</b></div>
 <div class="muted" style="margin-top:8px">Setup is charged once. The yearly subscription is charged each year to keep the service running. ${q.gstApplicable ? '' : 'GST is not applicable.'}</div>
 ${payBoxHtml()}
 ${q.notes ? `<div class="muted" style="margin-top:12px">${esc(q.notes).replace(/\n/g, '<br>')}</div>` : ''}
-${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}`;
+${c.terms ? `<div class="muted" style="margin-top:12px"><b>Terms</b><br>${esc(c.terms).replace(/\n/g, '<br>')}</div>` : ''}
+<div class="muted" style="margin-top:10px">Launch prices hold for orders confirmed by 31 December 2026, and this quotation is valid until ${dfmt(q.validUntil)}. The service agreement (${esc(q.agreementVersion || c.agreementVersion || '')}) goes with this quotation and is signed before work starts.</div>`;
   openDoc(docShell('Quotation ' + q.quoteNumber, 'QUOTATION', meta, body));
 }
 function printStatement(schoolId) {
@@ -3792,6 +3805,13 @@ makeModal('priceModalOv', `
   <div class="field"><label>Your GSTIN</label><input type="text" id="pr_gstin"></div></div>
   <div class="grid-2"><div class="field"><label>Bill is due in (days)</label><input type="number" id="pr_due" min="0" max="180"></div>
   <div class="field"><label>Quotation valid for (days)</label><input type="number" id="pr_qv" min="1" max="180"></div></div>
+  <div style="background:#fff; border:1.5px solid #cfd3ee; border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+    <div style="font-weight:600; font-size:0.85rem; color:#1F2A6B;">Service agreement (the policy a school signs)</div>
+    <div class="grid-2" style="margin-top:6px;"><div class="field" style="margin:0;"><label>Version name (shown on each agreement)</label><input type="text" id="pr_agv" maxlength="40"></div><div class="field" style="margin:0;"><label>Advance before work starts (%)</label><input type="number" id="pr_adv" min="0" max="100" step="5"></div></div>
+    <div class="field" style="margin:8px 0 0;"><label>Agreement wording (leave empty to use the standard text)</label><textarea id="pr_agt" style="min-height:90px;" placeholder="Empty = the standard text. Use {company}, {school}, {advance} and {balance} where the names and amounts should appear."></textarea>
+      <button type="button" class="btn btn-light btn-sm" id="pr_agload" style="margin-top:6px;">Load the standard text to edit</button>
+      <div class="school-notes" style="font-size:0.74rem;">The standard text is a plain-English starting point. Have a lawyer check it once, paste the final wording here, and change the version name.</div></div>
+  </div>
   <div class="field" style="margin-bottom:0;"><label>Terms printed on bills (optional)</label><textarea id="pr_terms" placeholder="e.g. Please renew before the plan end date."></textarea></div></div>
   <div style="background:#EEF1FF; border-radius:10px; padding:12px 14px; margin-top:12px;">
   <h4 style="margin:0 0 8px; color:#2338E0;">④ Authorised signatory <span style="font-weight:400; font-size:0.8em;">(printed on every quotation, invoice, receipt and statement)</span></h4>
@@ -3842,6 +3862,7 @@ $('#pr_pctgo').addEventListener('click', () => {
   $('#pr_pctundo').style.display = 'inline-block';
   $('#pr_pctnote').textContent = n + ' prices changed by ' + pct + '%. Check them above, then press Save at the bottom to keep them, or Undo.';
 });
+$('#pr_agload').addEventListener('click', async () => { try { const r = await api('/api/billing/agreement-text'); if ($('#pr_agt').value.trim() && !confirm('Replace the wording in the box with the standard text?')) return; $('#pr_agt').value = r.standard; } catch (e) { showToast(e.message); } });
 $('#pr_pctundo').addEventListener('click', () => { (PR_UNDO || []).forEach(([b, v]) => { b.value = v; }); PR_UNDO = null; $('#pr_pctundo').style.display = 'none'; $('#pr_pctnote').textContent = 'Undone. The old prices are back in the boxes.'; });
 function openPricingModal() {
   const s = settingsCache || {}, c = cfgNow();
@@ -3854,6 +3875,7 @@ function openPricingModal() {
   document.querySelectorAll('#pr_addons [data-addon]').forEach(i => { i.value = v(Object.assign({}, ADDON_DEFAULTS[i.dataset.addon], (c.addons || {})[i.dataset.addon])[i.dataset.f]); });
   $('#pr_domain').value = v((c.domain || {}).rate != null ? c.domain.rate : 1500);
   $('#pr_gst').checked = !!c.gstEnabled; $('#pr_rate').value = c.gstRate; $('#pr_gstin').value = c.gstin || ''; $('#pr_pan').value = c.pan || '';
+  $('#pr_agv').value = c.agreementVersion || 'v1, December 2026'; $('#pr_adv').value = c.advancePercent != null ? c.advancePercent : 50; $('#pr_agt').value = c.agreementText || '';
   $('#pr_due').value = c.dueDays; $('#pr_qv').value = c.quoteValidityDays; $('#pr_terms').value = c.terms || '';
   $('#pr_sgn').value = c.signatoryName || ''; $('#pr_sgt').value = c.signatoryTitle || ''; $('#pr_udy').value = c.udyam || ''; PR_IMG.sig = c.signatureImage || ''; PR_IMG.seal = c.sealImage || ''; PR_IMG.qr = c.qrImage || ''; prShowImg('sig'); prShowImg('seal'); prShowImg('qr');
   PR_UNDO = null; $('#pr_pctundo').style.display = 'none'; $('#pr_pct').value = ''; $('#pr_pctnote').textContent = ''; $('#pr_err').style.display = 'none'; openM('priceModalOv');
@@ -3869,7 +3891,7 @@ $('#pr_save').addEventListener('click', async () => {
       contactEmail: $('#bz_email').value, contactPhone: $('#bz_phone').value, contactWhatsapp: s.contactWhatsapp, companyName: $('#bz_name').value, companyAddress: $('#bz_addr').value, paymentDetails: $('#bz_pay').value,
       defaultPriceErpAllModules: $('#pr_all').value, defaultPriceErpAllModulesWebsite: $('#pr_allw').value,
       billingConfig: { signatoryName: $('#pr_sgn').value, signatoryTitle: $('#pr_sgt').value, udyam: $('#pr_udy').value, signatureImage: PR_IMG.sig, sealImage: PR_IMG.seal, qrImage: PR_IMG.qr, moduleYearly, tiers, addons, domain: { rate: $('#pr_domain').value }, setupFees: { erp_selected_modules: $('#pr_su_sel').value, erp_all_modules: $('#pr_su_all').value, erp_all_modules_website: $('#pr_su_allw').value },
-        gstEnabled: $('#pr_gst').checked, gstRate: $('#pr_rate').value, gstin: $('#pr_gstin').value, pan: $('#pr_pan').value, dueDays: $('#pr_due').value, quoteValidityDays: $('#pr_qv').value, terms: $('#pr_terms').value },
+        gstEnabled: $('#pr_gst').checked, gstRate: $('#pr_rate').value, gstin: $('#pr_gstin').value, pan: $('#pr_pan').value, dueDays: $('#pr_due').value, quoteValidityDays: $('#pr_qv').value, terms: $('#pr_terms').value, agreementVersion: $('#pr_agv').value, advancePercent: $('#pr_adv').value, agreementText: $('#pr_agt').value },
     } });
     closeM('priceModalOv'); showToast('Billing setup saved.'); renderSetupHint();
   } catch (e) { showErr($('#pr_err'), e.message); }
@@ -3894,24 +3916,142 @@ function renderSetupHint() {
 function renderQuotesTable() {
   const wrap = $('#quotesTableWrap');
   if (!quotesCache.length) { wrap.innerHTML = '<div class="empty-state">No quotations yet. Click "+ New Quotation" to price a school from your price list.</div>'; return; }
-  wrap.innerHTML = `<table><thead><tr><th>Quote #</th><th>For</th><th>Plan</th><th>Total</th><th>Valid until</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+  wrap.innerHTML = `<table><thead><tr><th>Quote #</th><th>For</th><th>Plan</th><th>Total</th><th>Valid until</th><th>Status</th><th>Agreement</th><th>Actions</th></tr></thead><tbody>
     ${quotesCache.map(q => `<tr>
       <td style="font-variant-numeric:tabular-nums;">${esc(q.quoteNumber)}</td>
       <td class="school-name">${esc(q.partyName)}${q.schoolId ? '' : ' <span class="badge badge-pending">Prospect</span>'}</td>
       <td>${esc(PLAN_TYPE_LABELS[q.planType] || '—')}</td>
       <td class="billing-amount">${money2(q.totalAmount)}</td><td>${dfmt(q.validUntil)}</td>
       <td><span class="badge badge-${q.effectiveStatus === 'accepted' ? 'paid' : q.effectiveStatus === 'declined' || q.effectiveStatus === 'expired' ? 'cancelled' : 'pending'}">${QUOTE_STATUS_LABELS[q.effectiveStatus] || q.effectiveStatus}</span></td>
+      <td>${agreementBadge(q)}</td>
       <td><div class="row-actions">
+        <button class="btn btn-light btn-sm" data-q="agree" data-id="${q.id}">Agreement</button>
         ${!q.convertedInvoiceId ? `<button class="btn btn-accent btn-sm" data-q="convert" data-id="${q.id}">Make invoice</button>` : '<span class="school-notes">Invoiced</span>'}
         <button class="btn btn-light btn-sm" data-q="print" data-id="${q.id}">Print</button>
         <button class="btn btn-light btn-sm" data-q="edit" data-id="${q.id}">Edit</button></div></td></tr>`).join('')}
   </tbody></table>`;
   wrap.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.id;
-    if (b.dataset.q === 'print') printQuote(id);
+    if (b.dataset.q === 'print') { const q = quotesCache.find(x => x.id === id); if (q && !q.agreementMethod && !q.signedAt) openAgreementChooser(q, true); else printQuote(id); }
+    else if (b.dataset.q === 'agree') openAgreementPanel(quotesCache.find(x => x.id === id));
     else if (b.dataset.q === 'edit') openQuoteModal(quotesCache.find(x => x.id === id));
     else convertQuote(id);
   }));
+}
+
+/* ---- Service agreement: choose how the school signs, print it, record the signed copy ---- */
+function agreementBadge(q) {
+  if (q.signedAt) return `<span class="badge badge-paid">Signed ${esc(dfmt(q.signedAt))}</span>`;
+  if (q.agreementMethod) return `<span class="badge badge-pending">${q.agreementMethod === 'esign' ? 'E-sign' : 'Print and sign'}: waiting for the signed copy</span>`;
+  return '<span class="badge badge-cancelled">Not given yet</span>';
+}
+makeModal('agModalOv', `
+  <h3>How will the school sign the agreement?</h3>
+  <div class="modal-sub" id="ag_sub"></div>
+  <label style="display:flex; gap:10px; align-items:flex-start; border:1.5px solid #cfd3ee; border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer;"><input type="radio" name="ag_m" value="print" style="width:auto; margin-top:4px;"><span><b>Print, sign and seal</b> (best for most schools)<br><span class="school-notes">You print two copies. The school signs and stamps both, and keeps one. You photograph or scan your copy and record it here.</span></span></label>
+  <label style="display:flex; gap:10px; align-items:flex-start; border:1.5px solid #cfd3ee; border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer;"><input type="radio" name="ag_m" value="esign" style="width:auto; margin-top:4px;"><span><b>E-sign</b> (for schools that prefer it, or far away)<br><span class="school-notes">Save the agreement as a PDF and send it through an e-sign service you use (Zoho Sign, Aadhaar eSign and the like). When the school has signed, record the signed PDF here.</span></span></label>
+  <div class="modal-error" id="ag_err"></div>
+  <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="ag_cancel">Cancel</button><button type="button" class="btn btn-accent" id="ag_go">Continue</button></div></div>`);
+let AG_Q = null, AG_AFTER_QUOTE = false;
+function openAgreementChooser(q, thenQuote) {
+  AG_Q = q; AG_AFTER_QUOTE = !!thenQuote;
+  $('#ag_sub').textContent = 'Before ' + q.quoteNumber + ' goes to ' + q.partyName + ', choose how they will sign. You can change it later.';
+  document.querySelectorAll('input[name=ag_m]').forEach(r => { r.checked = r.value === (q.agreementMethod || 'print'); });
+  $('#ag_err').style.display = 'none'; openM('agModalOv');
+}
+$('#ag_cancel').addEventListener('click', () => closeM('agModalOv'));
+$('#ag_go').addEventListener('click', async () => {
+  const m = (document.querySelector('input[name=ag_m]:checked') || {}).value;
+  if (!m) { showErr($('#ag_err'), 'Choose one.'); return; }
+  try {
+    await api('/api/quotes/' + AG_Q.id + '/agreement', { method: 'PUT', body: { method: m } });
+    closeM('agModalOv'); await refreshBilling();
+    const q = quotesCache.find(x => x.id === AG_Q.id);
+    if (AG_AFTER_QUOTE) printQuote(q.id);
+    await printAgreement(q);
+    showToast(m === 'esign' ? 'Agreement opened. Press Print, choose "Save as PDF", then upload it to your e-sign service.' : 'Agreement opened. Print two copies for the school to sign and seal.', 8000);
+  } catch (e) { showErr($('#ag_err'), e.message); }
+});
+makeModal('sgModalOv', `
+  <h3>Record the signed agreement</h3>
+  <div class="modal-sub" id="sg_sub"></div>
+  <div class="grid-2"><div class="field"><label>Date the school signed</label><input type="date" id="sg_date"></div><div class="field"><label>Who signed for the school (name and role)</label><input type="text" id="sg_by" maxlength="120" placeholder="e.g. B. Raghavan, Correspondent"></div></div>
+  <div class="field"><label>Signed copy (photo or PDF, up to about 1.3 MB)</label><input type="file" id="sg_file" accept="application/pdf,image/png,image/jpeg,image/webp"><div class="school-notes" style="font-size:0.74rem;">A phone photo is fine; it is made smaller automatically. Make sure the signature and seal on every page are readable.</div></div>
+  <div class="modal-error" id="sg_err"></div>
+  <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="sg_cancel">Cancel</button><button type="button" class="btn btn-accent" id="sg_save">Save signed copy</button></div></div>`);
+let SG_Q = null;
+$('#sg_cancel').addEventListener('click', () => closeM('sgModalOv'));
+function openSignedModal(q) {
+  SG_Q = q; $('#sg_sub').textContent = q.quoteNumber + ' · ' + q.partyName + (q.agreementVersion ? ' · terms ' + q.agreementVersion : '');
+  $('#sg_date').value = q.signedAt ? dstr(q.signedAt) : new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); $('#sg_by').value = q.signedBy || ''; $('#sg_file').value = ''; $('#sg_err').style.display = 'none'; openM('sgModalOv');
+}
+function readFileAsDataUrl(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read that file.')); r.readAsDataURL(f); }); }
+// Phone photos are big: shrink them to about 1600 px wide so they stay small.
+async function shrinkImage(dataUrl) {
+  return new Promise(res => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.72)); }; im.onerror = () => res(dataUrl); im.src = dataUrl; });
+}
+$('#sg_save').addEventListener('click', async () => {
+  try {
+    const f = $('#sg_file').files[0]; let fileData, fileName;
+    if (f) {
+      fileData = await readFileAsDataUrl(f); fileName = f.name;
+      if (/^data:image\//.test(fileData)) { fileData = await shrinkImage(fileData); fileName = fileName.replace(/\.\w+$/, '') + '.jpg'; }
+    }
+    await api('/api/quotes/' + SG_Q.id + '/signed', { method: 'POST', body: { signedAt: $('#sg_date').value, signedBy: $('#sg_by').value, fileData, fileName } });
+    closeM('sgModalOv'); showToast('Signed agreement recorded.'); await refreshBilling();
+  } catch (e) { showErr($('#sg_err'), e.message); }
+});
+makeModal('apModalOv', `
+  <h3 id="ap_title">Agreement</h3>
+  <div class="modal-sub" id="ap_sub"></div>
+  <div id="ap_body"></div>
+  <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="ap_close">Close</button></div></div>`);
+$('#ap_close').addEventListener('click', () => closeM('apModalOv'));
+function openAgreementPanel(q) {
+  if (!q) return;
+  $('#ap_title').textContent = 'Agreement for ' + q.partyName; $('#ap_sub').textContent = q.quoteNumber + (q.agreementVersion ? ' · terms ' + q.agreementVersion : '') + (q.agreementMethod ? ' · ' + (q.agreementMethod === 'esign' ? 'E-sign' : 'Print, sign and seal') : '');
+  $('#ap_body').innerHTML = `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+      <button class="btn btn-accent btn-sm" id="ap_choose">${q.agreementMethod ? 'Change signing method' : 'Give to the school (choose how they sign)'}</button>
+      ${q.agreementMethod ? '<button class="btn btn-light btn-sm" id="ap_print">Open agreement to print / save as PDF</button>' : ''}
+      <button class="btn btn-light btn-sm" id="ap_signed">${q.signedAt ? 'Change signed details' : 'Record the signed copy'}</button>
+      ${q.signedFileName ? '<button class="btn btn-light btn-sm" id="ap_view">View signed copy</button>' : ''}</div>
+    ${q.signedAt ? `<div class="school-notes">Signed on <b>${esc(dfmt(q.signedAt))}</b> by <b>${esc(q.signedBy || '')}</b>${q.signedFileName ? ' · file: ' + esc(q.signedFileName) : ' · no file attached'}.</div>` : '<div class="school-notes">Not signed yet. Until a signed copy is recorded, Make invoice will warn you.</div>'}`;
+  $('#ap_choose').addEventListener('click', () => { closeM('apModalOv'); openAgreementChooser(q); });
+  const pr = document.getElementById('ap_print'); if (pr) pr.addEventListener('click', () => printAgreement(q));
+  $('#ap_signed').addEventListener('click', () => { closeM('apModalOv'); openSignedModal(q); });
+  const vw = document.getElementById('ap_view'); if (vw) vw.addEventListener('click', async () => {
+    try { const r = await api('/api/quotes/' + q.id + '/signed-file'); const w = window.open('', '_blank'); if (!w) { showToast('Allow pop-ups to view it.'); return; } const isPdf = r.mime === 'application/pdf'; w.document.write('<title>' + esc(r.name || 'Signed agreement') + '</title><body style="margin:0;background:#222">' + (isPdf ? '<iframe src="' + r.dataUrl + '" style="width:100vw;height:100vh;border:0"></iframe>' : '<img src="' + r.dataUrl + '" style="max-width:100%;display:block;margin:0 auto">') + '</body>'); w.document.close(); } catch (e) { showToast(e.message); }
+  });
+  openM('apModalOv');
+}
+async function printAgreement(q) {
+  const s = settingsCache || {}, c = cfgNow(), co = s.companyName || 'SVM EdTech';
+  let t; try { t = await api('/api/billing/agreement-text'); } catch (e) { showToast(e.message); return; }
+  const yi = await quoteYearInfo(q);
+  const pct = Number(t.advancePercent); const total = Number(q.totalAmount) || 0;
+  const adv = Math.round(total * pct) / 100, bal = Math.round((total - adv) * 100) / 100;
+  const fill = x => x.replace(/\{company\}/g, co).replace(/\{school\}/g, q.partyName || 'the school').replace(/\{advance\}/g, money2(adv) + ' (' + pct + '%)').replace(/\{balance\}/g, money2(bal));
+  const clauses = fill(t.raw).split('\n').filter(l => l.trim()).map(l => /^\d+\.\s/.test(l) ? `<div style="font-weight:700;margin-top:8px;page-break-after:avoid">${esc(l)}</div>` : `<div style="margin:2px 0 0">${esc(l)}</div>`).join('');
+  const tm = q.terms || {}, x = tm.extras || {};
+  const sched = `<div style="font-weight:700;margin-top:6px">Schedule 1: what the school gets and pays</div>
+    <table style="margin-top:4px"><tbody>
+      <tr><td>Plan</td><td>${esc(PLAN_TYPE_LABELS[q.planType || tm.plan] || 'As listed below')}${tm.students ? ' · ' + tm.students + ' students' : ''}</td></tr>
+      ${(tm.addons || []).length ? `<tr><td>Add-ons</td><td>${(tm.addons || []).map(k => esc(PLAN_ADDON_LABELS[k] || k)).join(', ')}</td></tr>` : ''}
+      <tr><td>Website</td><td>${(x.website && x.website.on) || tm.plan === 'website_only' ? 'Hosting, security certificate, backup and small updates' : 'Not included'}</td></tr>
+      <tr><td>Domain name</td><td>${{ included: 'Included in the website price', separate: 'Billed separately every year' + (x.domain && x.domain.name ? ' (' + esc(x.domain.name) + ')' : ''), none: 'The school looks after its own domain' }[(x.domain || {}).mode || 'included']}</td></tr>
+      <tr><td>Term</td><td>One year from the start date, renewing yearly${x.lock3 ? '. 3-year price lock: rates stay fixed for 3 years from the start date' : ''}</td></tr>
+      ${yi ? `<tr><td>Every year after the first</td><td>${money2(yi.totalYearly)}${yi.gstApplicable ? ' including GST' : ''}</td></tr>` : ''}
+    </tbody></table>
+    ${linesTableHtml(q.lines, { ...q, amount: q.subtotal })}
+    <div class="box" style="page-break-inside:avoid"><b>Payment:</b> advance ${money2(adv)} before work starts; balance ${money2(bal)} before the system is switched on.</div>`;
+  const sign = `<div style="display:flex;gap:18px;margin-top:16px;page-break-inside:avoid">
+    <div style="flex:1;border:1.5px solid #cfd3ee;border-radius:8px;padding:10px 12px"><b>For ${esc(co)}</b><div style="height:62px;position:relative">${c.sealImage ? `<img src="${c.sealImage}" style="height:58px" alt="">` : ''}${c.signatureImage ? `<img src="${c.signatureImage}" style="height:50px" alt="">` : ''}</div><div style="border-top:1px solid #121C80;padding-top:3px">${esc(c.signatoryName || '')}${c.signatoryTitle ? ', ' + esc(c.signatoryTitle) : ''}<br><span class="muted">Date: ____________________</span></div></div>
+    <div style="flex:1;border:1.5px solid #cfd3ee;border-radius:8px;padding:10px 12px"><b>For ${esc(q.partyName)}</b><div style="height:62px"></div><div style="border-top:1px solid #121C80;padding-top:3px">Name and role: ______________________<br><span class="muted">Date: ____________________ &nbsp; School seal</span></div></div></div>`;
+  const meta = `<div class="num">${esc(q.quoteNumber)}</div><div style="font-size:12px;margin-top:8px;opacity:.95">Terms: ${esc(q.agreementVersion || t.version)}<br>Date: ${dfmt(new Date().toISOString().slice(0, 10))}</div>`;
+  const body = `${billedToHtml(q.partyName, q.partyAddress, null, '').replace('Billed to', 'Between ' + esc(co) + ' and')}
+${sched}
+<div style="font-size:12px;margin-top:6px">${clauses}</div>${sign}`;
+  openDoc(docShell('Service Agreement ' + q.quoteNumber, 'SERVICE AGREEMENT', meta, body));
 }
 async function convertQuote(id) {
   const q = quotesCache.find(x => x.id === id);
@@ -3922,7 +4062,9 @@ async function convertQuote(id) {
     const sc = schoolsCache.find(s => s.name.toLowerCase() === String(name || '').trim().toLowerCase());
     if (!sc) { if (name != null) showToast('No school with that name.'); return; }
     body.schoolId = sc.id;
-  } else if (!confirm('Create an invoice from quotation ' + q.quoteNumber + '?')) return;
+    if (!q.signedAt && !confirm('There is NO signed agreement recorded for ' + q.quoteNumber + '.\n\nIt is safer to get the agreement signed first. Create the invoice anyway?')) return;
+  } else if (!q.signedAt && !confirm('There is NO signed agreement recorded for ' + q.quoteNumber + '.\n\nIt is safer to get the agreement signed first. Create the invoice anyway?')) return;
+  else if (q.signedAt && !confirm('Create an invoice from quotation ' + q.quoteNumber + '?')) return;
   try { const inv = await api('/api/quotes/' + id + '/convert', { method: 'POST', body }); showToast('Invoice ' + inv.invoiceNumber + ' created.'); await refreshBilling(); }
   catch (e) { showToast(e.message); }
 }
@@ -3946,7 +4088,7 @@ makeModal('qtModalOv', `
   <div class="field" style="margin-top:12px;"><label>Notes</label><textarea id="qt_notes"></textarea></div>
   <div class="modal-error" id="qt_err"></div>
   <div class="modal-actions"><div><button type="button" class="btn btn-danger" id="qt_del" style="display:none;">Delete</button></div><div class="right"><button type="button" class="btn btn-light" id="qt_close">Close</button><button type="button" class="btn btn-accent" id="qt_save">Save</button></div></div>`, true);
-let editingQuote = null;
+let editingQuote = null, qtTerms = null;
 const qtEditor = makeLinesEditor($('#qt_lines'), () => qtTotals());
 $('#qt_mods').innerHTML = PRICE_MODS.map(m => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" class="qt-mod" value="${m}" style="width:auto;"> ${esc(PLAN_MODULE_LABELS[m] || m)}</label>`).join('');
 wireDiscountButtons('qt', () => qtEditor.get(), 'qt_disc');
@@ -3983,7 +4125,7 @@ $('#qt_fill').addEventListener('click', async () => {
 });
 $('#qt_pick').addEventListener('change', () => pickItem('qt_pick', $('#qt_school').value, qtEditor, null));
 function openQuoteModal(q) {
-  editingQuote = q || null; const c = cfgNow();
+  editingQuote = q || null; qtTerms = q ? q.terms || null : null; const c = cfgNow();
   $('#qt_title').textContent = q ? 'Edit Quotation — ' + q.quoteNumber : 'New Quotation';
   $('#qt_school').innerHTML = '<option value="">— New prospect —</option>' + schoolsCache.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('#qt_school').value = q && q.schoolId ? q.schoolId : '';
@@ -4009,14 +4151,17 @@ $('#qt_save').addEventListener('click', async () => {
   const body = {
     schoolId: $('#qt_school').value || null, partyName: $('#qt_name').value, partyContact: $('#qt_contact').value, partyPhone: $('#qt_phone').value, partyEmail: $('#qt_email').value, partyAddress: $('#qt_addr').value,
     planType: $('#qt_plan').value || undefined, students: $('#qt_students').value || undefined, planModules: Array.from(document.querySelectorAll('.qt-mod:checked')).map(c => c.value),
-    lines: qtEditor.get(), discount: $('#qt_disc').value || 0, validUntil: $('#qt_valid').value || undefined, gstApplicable: on, gstRate: on ? $('#qt_rate').value : null, notes: $('#qt_notes').value,
+    terms: qtTerms, lines: qtEditor.get(), discount: $('#qt_disc').value || 0, validUntil: $('#qt_valid').value || undefined, gstApplicable: on, gstRate: on ? $('#qt_rate').value : null, notes: $('#qt_notes').value,
   };
   if (editingQuote) body.status = $('#qt_status').value;
   try {
     if (!body.lines.length) throw new Error('Add at least one item (use "Fill from price list").');
     if (editingQuote) await api('/api/quotes/' + editingQuote.id, { method: 'PUT', body });
     else await api('/api/quotes', { method: 'POST', body });
+    const wasEditing = editingQuote, nowSent = body.status === 'sent';
     closeM('qtModalOv'); showToast('Quotation saved.'); await refreshBilling();
+    // Marking a quotation as sent is the moment it goes to the school: ask how the school will sign.
+    if (wasEditing && nowSent && !wasEditing.agreementMethod) { const q2 = quotesCache.find(x => x.id === wasEditing.id); if (q2 && !q2.agreementMethod) openAgreementChooser(q2); }
   } catch (e) { showErr($('#qt_err'), e.message); }
 });
 $('#qt_del').addEventListener('click', async () => {
@@ -4116,6 +4261,8 @@ $('#qc_make').addEventListener('click', () => {
   if (!QC || !QC.r.calc.lines.length) { showErr($('#qc_err'), 'Work out a price first: enter the students and choose a plan.'); return; }
   const { inp, r } = QC, c = r.calc;
   closeM('qcModalOv'); openQuoteModal(null);
+  qtTerms = { plan: inp.plan, students: c.students || null, addons: inp.addons, extras: { lock3: !!inp.lock3, website: { on: !!inp.website.on || inp.plan === 'website_only', amount: inp.website.amount }, domain: { mode: inp.domainMode, amount: inp.domainMode === 'separate' ? inp.domainAmount : null, name: inp.domainName }, buses: inp.buses || null } };
+  if (!['basic', 'core', 'complete', 'complete_website', 'college', 'website_only', 'starter'].includes(inp.plan)) qtTerms = null;
   $('#qt_plan').value = inp.plan; $('#qt_students').value = c.students || ''; qtPlanUi();
   qtEditor.set(c.lines.map(l => ({ kind: l.kind, description: l.description, qty: l.qty, rate: l.rate })));
   $('#qt_disc').value = c.discount || 0; $('#qt_discnote').textContent = c.discountNote || '';

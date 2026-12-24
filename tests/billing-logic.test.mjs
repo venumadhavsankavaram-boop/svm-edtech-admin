@@ -238,4 +238,17 @@ t('stored extras are cleaned: bad dates, junk modes and huge bus counts are drop
   assert.equal(B.cleanExtras(null).lock3, false);
 });
 
+t('agreement: standard text fills in names and amounts; the school can replace it; advance is kept between 0 and 100', () => {
+  const x = B.agreementText(null, { company: 'SVM EdTech', school: 'Sun Rise', advance: 'Rs 7,200', balance: 'Rs 7,200' });
+  assert.ok(x.includes('SVM EdTech provides') && x.includes('Sun Rise') && x.includes('Rs 7,200') && !x.includes('{company}'));
+  const cfg = B.cleanBillingConfig({ agreementText: 'Custom for {school}', advancePercent: 150, agreementVersion: ' v2 ' }, null);
+  assert.equal(B.agreementText(cfg, { school: 'Z' }), 'Custom for Z'); assert.equal(cfg.advancePercent, 100); assert.equal(cfg.agreementVersion, 'v2');
+  assert.equal(B.cleanBillingConfig({}, null).advancePercent, 50);
+});
+t('quotation terms: only real plans and add-ons are kept; no plan means nothing is stored', () => {
+  assert.equal(B.cleanQuoteTerms({ plan: 'bogus' }), null); assert.equal(B.cleanQuoteTerms(null), null);
+  const t2 = B.cleanQuoteTerms('{"plan":"core","students":"180","addons":["scouts","nope"],"extras":{"lock3":true,"domain":{"mode":"separate"}}}');
+  assert.equal(t2.students, 180); assert.deepEqual(t2.addons, ['scouts']); assert.equal(t2.extras.domain.mode, 'separate'); assert.equal(t2.extras.lock3, true);
+});
+
 console.log('billing-logic: ' + n + ' passed');

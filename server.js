@@ -493,6 +493,15 @@ async function ensureSchema() {
       FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE SET NULL
     )
   `;
+  // Quotation: the agreed terms, and how the agreement was given to the school and signed.
+  await addColumnIfMissing('vendor_quotes', "terms JSON");
+  await addColumnIfMissing('vendor_quotes', "agreement_method VARCHAR(20)");
+  await addColumnIfMissing('vendor_quotes', "agreement_version TEXT");
+  await addColumnIfMissing('vendor_quotes', "agreement_given_at DATETIME(3)");
+  await addColumnIfMissing('vendor_quotes', "signed_at DATE");
+  await addColumnIfMissing('vendor_quotes', "signed_by TEXT");
+  await addColumnIfMissing('vendor_quotes', "signed_file_name TEXT");
+  await sql`CREATE TABLE IF NOT EXISTS vendor_quote_files (quote_id VARCHAR(191) PRIMARY KEY, mime VARCHAR(60), data LONGTEXT, FOREIGN KEY (quote_id) REFERENCES vendor_quotes(id) ON DELETE CASCADE)`;
   await sql`
     CREATE TABLE IF NOT EXISTS vendor_payments (
       id VARCHAR(191) PRIMARY KEY,
@@ -1348,6 +1357,13 @@ function shapeQuote(row) {
     validUntil,
     notes: row.notes,
     convertedInvoiceId: row.converted_invoice_id || null,
+    terms: BL.cleanQuoteTerms(row.terms),
+    agreementMethod: row.agreement_method || null,
+    agreementVersion: row.agreement_version || null,
+    agreementGivenAt: row.agreement_given_at || null,
+    signedAt: dayStr(row.signed_at),
+    signedBy: row.signed_by || null,
+    signedFileName: row.signed_file_name || null,
     createdAt: row.created_at,
   };
 }
@@ -1603,6 +1619,12 @@ app.post('/api/billing/price-preview', async (req, res) => {
 });
 
 // ----- Quote calculator: works out a whole quotation from the student count and what is ticked (rules live in billing-logic.js) -----
+app.get('/api/billing/agreement-text', async (req, res) => {
+  try {
+    const { cfg } = await getBillingSettings();
+    return res.status(200).json({ raw: String(cfg.agreementText || '').trim() ? cfg.agreementText : BL.DEFAULT_AGREEMENT_TEXT, standard: BL.DEFAULT_AGREEMENT_TEXT, version: cfg.agreementVersion, advancePercent: cfg.advancePercent });
+  } catch (err) { console.error('agreement text error:', err); return res.status(500).json({ error: 'Something went wrong on the server.' }); }
+});
 app.post('/api/billing/quote-calc', async (req, res) => {
   try {
     const b = req.body || {};
@@ -1737,10 +1759,10 @@ app.post('/api/quotes', async (req, res) => {
     const quoteNumber = await nextNumber('SVQ', 'quote');
     await sql`
       INSERT INTO vendor_quotes (id, quote_number, school_id, party_name, party_contact, party_phone, party_email, party_address,
-        plan_type, plan_modules, \`lines\`, subtotal, discount, gst_applicable, gst_rate, gst_amount, total_amount, status, valid_until, notes)
+        plan_type, plan_modules, \`lines\`, subtotal, discount, gst_applicable, gst_rate, gst_amount, total_amount, status, valid_until, notes, terms)
       VALUES (${id}, ${quoteNumber}, ${party.schoolId}, ${party.partyName}, ${party.partyContact}, ${party.partyPhone}, ${party.partyEmail}, ${party.partyAddress},
         ${BL.PLAN_TYPES.includes(planType) ? planType : null}, ${JSON.stringify(Array.isArray(planModules) ? planModules : [])}, ${JSON.stringify(fig.lines)}, ${t.subtotal}, ${t.discount},
-        ${fig.gstApplicable}, ${fig.gstRate}, ${t.gstAmount}, ${t.total}, 'draft', ${validUntil}, ${b.notes ? String(b.notes).slice(0, 1000) : null})
+        ${fig.gstApplicable}, ${fig.gstRate}, ${t.gstAmount}, ${t.total}, 'draft', ${validUntil}, ${b.notes ? String(b.notes).slice(0, 1000) : null}, ${JSON.stringify(BL.cleanQuoteTerms(b.terms))})
     `;
     return res.status(201).json(shapeQuote((await sql`SELECT * FROM vendor_quotes WHERE id = ${id}`)[0]));
   } catch (err) {
@@ -1775,6 +1797,7 @@ app.put('/api/quotes/:id', async (req, res) => {
         status = ${b.status !== undefined ? b.status : cur.status},
         valid_until = ${b.validUntil !== undefined ? (b.validUntil && isDay(b.validUntil) ? b.validUntil : cur.valid_until) : cur.valid_until},
         notes = ${b.notes !== undefined ? (b.notes ? String(b.notes).slice(0, 1000) : null) : cur.notes},
+        terms = ${JSON.stringify(b.terms !== undefined ? BL.cleanQuoteTerms(b.terms) : BL.cleanQuoteTerms(cur.terms))},
         updated_at = NOW(3)
       WHERE id = ${req.params.id}
     `;
@@ -1784,6 +1807,57 @@ app.put('/api/quotes/:id', async (req, res) => {
     console.error('update quote error:', err);
     return res.status(500).json({ error: 'Something went wrong on the server.' });
   }
+});
+
+// How the agreement is given to the school: 'print' (printed, signed and sealed on paper) or 'esign' (sent through an e-sign service).
+app.put('/api/quotes/:id/agreement', async (req, res) => {
+  try {
+    const cur = (await sql`SELECT id FROM vendor_quotes WHERE id = ${req.params.id}`)[0];
+    if (!cur) return res.status(404).json({ error: 'Quotation not found.' });
+    const method = (req.body || {}).method;
+    if (!['print', 'esign'].includes(method)) return res.status(400).json({ error: 'Choose how the school will sign: print or e-sign.' });
+    const { cfg } = await getBillingSettings();
+    await sql`UPDATE vendor_quotes SET agreement_method = ${method}, agreement_version = ${cfg.agreementVersion}, agreement_given_at = NOW(3), updated_at = NOW(3) WHERE id = ${req.params.id}`;
+    return res.status(200).json(shapeQuote((await sql`SELECT * FROM vendor_quotes WHERE id = ${req.params.id}`)[0]));
+  } catch (err) { console.error('agreement method error:', err); return res.status(500).json({ error: 'Something went wrong on the server.' }); }
+});
+// The signed copy: a photo or PDF, up to about 1.3 MB, kept against the quotation.
+app.post('/api/quotes/:id/signed', async (req, res) => {
+  try {
+    const cur = (await sql`SELECT * FROM vendor_quotes WHERE id = ${req.params.id}`)[0];
+    if (!cur) return res.status(404).json({ error: 'Quotation not found.' });
+    const b = req.body || {};
+    const signedAt = b.signedAt && isDay(b.signedAt) ? b.signedAt : null;
+    if (!signedAt) return res.status(400).json({ error: 'Enter the date the school signed.' });
+    if (signedAt > istToday()) return res.status(400).json({ error: 'The signed date cannot be in the future.' });
+    const by = String(b.signedBy || '').trim().slice(0, 120);
+    if (!by) return res.status(400).json({ error: "Enter the name and role of the person who signed for the school (for example: B. Raghavan, Correspondent)." });
+    let data = null, mime = null, fname = null;
+    if (b.fileData) {
+      const m = /^data:(application\/pdf|image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(String(b.fileData));
+      if (!m) return res.status(400).json({ error: 'The signed copy must be a PDF or a photo (JPG, PNG).' });
+      if (String(b.fileData).length > 1800000) return res.status(400).json({ error: 'The signed copy is too large. Keep it under 1.3 MB: take the photo at a lower size, or save the PDF smaller.' });
+      data = String(b.fileData); mime = m[1]; fname = String(b.fileName || 'signed-agreement').replace(/[^\w.\- ]/g, '').slice(0, 80) || 'signed-agreement';
+    } else if (!cur.signed_file_name) return res.status(400).json({ error: 'Attach the signed copy (a photo or PDF).' });
+    await sql`UPDATE vendor_quotes SET signed_at = ${signedAt}, signed_by = ${by}, agreement_method = COALESCE(agreement_method, 'print'), updated_at = NOW(3) WHERE id = ${req.params.id}`;
+    if (data) await sql`UPDATE vendor_quotes SET signed_file_name = ${fname} WHERE id = ${req.params.id}`;
+    if (data) await sql`INSERT INTO vendor_quote_files (quote_id, mime, data) VALUES (${req.params.id}, ${mime}, ${data}) ON DUPLICATE KEY UPDATE mime = VALUES(mime), data = VALUES(data)`;
+    return res.status(200).json(shapeQuote((await sql`SELECT * FROM vendor_quotes WHERE id = ${req.params.id}`)[0]));
+  } catch (err) { console.error('signed copy error:', err); return res.status(500).json({ error: 'Something went wrong on the server.' }); }
+});
+app.get('/api/quotes/:id/signed-file', async (req, res) => {
+  try {
+    const f = (await sql`SELECT f.mime, f.data, q.signed_file_name FROM vendor_quote_files f JOIN vendor_quotes q ON q.id = f.quote_id WHERE f.quote_id = ${req.params.id}`)[0];
+    if (!f) return res.status(404).json({ error: 'No signed copy is stored for this quotation.' });
+    return res.status(200).json({ dataUrl: f.data, mime: f.mime, name: f.signed_file_name });
+  } catch (err) { console.error('signed file error:', err); return res.status(500).json({ error: 'Something went wrong on the server.' }); }
+});
+app.delete('/api/quotes/:id/signed', async (req, res) => {
+  try {
+    await sql`DELETE FROM vendor_quote_files WHERE quote_id = ${req.params.id}`;
+    await sql`UPDATE vendor_quotes SET signed_at = NULL, signed_by = NULL, signed_file_name = NULL, updated_at = NOW(3) WHERE id = ${req.params.id}`;
+    return res.status(200).json({ ok: true });
+  } catch (err) { console.error('signed delete error:', err); return res.status(500).json({ error: 'Something went wrong on the server.' }); }
 });
 
 app.delete('/api/quotes/:id', async (req, res) => {
@@ -1815,6 +1889,12 @@ app.post('/api/quotes/:id/convert', async (req, res) => {
       notes: q.notes, source: 'quotation', termStart, termEnd, quoteId: q.id,
     });
     await sql`UPDATE vendor_quotes SET status = 'accepted', school_id = ${schoolId}, converted_invoice_id = ${id}, updated_at = NOW(3) WHERE id = ${q.id}`;
+    // What was agreed on the quotation now becomes the school's terms, so every yearly renewal follows it.
+    const terms = BL.cleanQuoteTerms(q.terms);
+    if (terms) {
+      const ex = await finalizeExtras(terms.extras, null, terms.plan, terms.addons, null);
+      await sql`UPDATE schools SET plan_type = ${terms.plan}, plan_students = ${terms.students != null ? terms.students : school.plan_students}, plan_addons = ${JSON.stringify(terms.addons)}, billing_extras = ${JSON.stringify(ex)} WHERE id = ${schoolId}`;
+    }
     return res.status(201).json(shapeInvoice((await sql`SELECT * FROM vendor_invoices WHERE id = ${id}`)[0]));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
