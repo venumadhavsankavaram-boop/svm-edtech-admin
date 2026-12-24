@@ -73,7 +73,7 @@ t('per-student plans: yearly and setup = the larger of minimum and rate x studen
   const b = B.priceFor({ planType: 'complete_website', cfg, students: 500 });
   assert.deepEqual(b.lines.map(l => l.amount), [25000, 42500]);
   assert.deepEqual(B.priceFor({ planType: 'basic', cfg, students: 500, includeSetup: false }).lines.map(l => l.amount), [15000]);
-  assert.deepEqual(B.priceFor({ planType: 'starter', cfg, students: 80 }).lines, []);
+  assert.deepEqual(B.priceFor({ planType: 'starter', cfg, students: 80 }).lines.map(l => [l.kind, l.amount]), [['subscription', 3000]]); // flat yearly fee, no setup line
   assert.equal(B.priceFor({ planType: 'starter', cfg, students: 150 }).missing.length, 1);
   assert.deepEqual(B.priceFor({ planType: 'core', cfg }).missing, ['number of students']);
   assert.equal(B.cleanBillingConfig({ tiers: { basic: { rate: 35 } } }).tiers.basic.min, 6000);
@@ -89,10 +89,10 @@ t('College plan: Rs 100 per student, minimum 30,000 a year; setup Rs 50 per stud
 });
 t('Website only is one flat yearly fee, no setup, no student count needed, and the fee can be changed', () => {
   const cfg = B.cleanBillingConfig({});
-  assert.equal(cfg.tiers.website_only.min, 5000);
+  assert.equal(cfg.tiers.website_only.min, 6000);
   const r = B.priceFor({ planType: 'website_only', cfg });
-  assert.deepEqual(r.missing, []); assert.equal(r.lines.length, 1); assert.equal(r.lines[0].amount, 5000); assert.equal(r.lines[0].kind, 'subscription');
-  assert.equal(B.priceFor({ planType: 'website_only', cfg, students: 900 }).lines[0].amount, 5000);
+  assert.deepEqual(r.missing, []); assert.equal(r.lines.length, 1); assert.equal(r.lines[0].amount, 6000); assert.equal(r.lines[0].kind, 'subscription');
+  assert.equal(B.priceFor({ planType: 'website_only', cfg, students: 900 }).lines[0].amount, 6000);
   assert.equal(B.priceFor({ planType: 'website_only', cfg: B.cleanBillingConfig({ tiers: { website_only: { min: 4000 } } }) }).lines[0].amount, 4000);
   assert.equal(B.priceFor({ planType: 'website_only', cfg, includeSubscription: false }).lines.length, 0);
   assert.deepEqual(B.TIER_MODULES.website_only, []); assert.equal(B.TIER_FEATURES.website_only.parentLogin, false);
@@ -157,7 +157,7 @@ t('calculator: website-only is a flat fee you can set, with or without the domai
   const w = B.quoteCalc({ plan: 'website_only', website: { amount: 6000 } }, null);
   assert.equal(w.firstYear, 6000); assert.equal(w.yearlyAfter, 6000); assert.ok(/domain name/.test(w.lines[0].description));
   assert.ok(!/domain name/.test(B.quoteCalc({ plan: 'website_only', website: { amount: 6000, domain: false } }, null).lines[0].description));
-  assert.equal(B.quoteCalc({ plan: 'website_only' }, null).firstYear, 5000, 'without a typed price it uses the price list');
+  assert.equal(B.quoteCalc({ plan: 'website_only' }, null).firstYear, 6000, 'without a typed price it uses the price list');
 });
 t('calculator: a website line is added to other plans, but not to Complete + Website, which already has one', () => {
   const k = B.quoteCalc({ plan: 'core', students: 180, website: { on: true, amount: 6000 } }, null);

@@ -819,7 +819,7 @@ html,body{overscroll-behavior-y:contain;}
         <select id="fPlanType">
           <option value="">— Not set —</option>
           <optgroup label="Current plans (per student)">
-            <option value="starter">Starter (free up to 100 students)</option>
+            <option value="starter">Starter (up to 100 students, flat yearly fee)</option>
             <option value="basic">Basic</option>
             <option value="core">Core</option>
             <option value="complete">Complete</option>
@@ -2384,7 +2384,7 @@ $('#fEnquiryDate').addEventListener('change', loadEnquiries);
 
 /* ---------- Plan / Modules (billing basis — see Plan Pricing in Account) ---------- */
 const PLAN_TYPE_LABELS = {
-  starter: 'Starter (free up to 100 students)',
+  starter: 'Starter (up to 100 students, flat yearly fee)',
   basic: 'Basic',
   core: 'Core',
   complete: 'Complete',
@@ -2396,7 +2396,7 @@ const PLAN_TYPE_LABELS = {
   erp_all_modules_website: 'ERP — All Modules + Website',
 };
 const TIER_KEYS = ['starter', 'basic', 'core', 'complete', 'complete_website', 'college', 'website_only'];
-const TIER_DEFAULTS = { website_only: { rate: 0, min: 5000, setupRate: 0, setupMin: 0 }, starter: { rate: 0, min: 0, setupRate: 0, setupMin: 0 }, basic: { rate: 30, min: 6000, setupRate: 30, setupMin: 4000 }, core: { rate: 45, min: 9000, setupRate: 30, setupMin: 4000 }, complete: { rate: 70, min: 18000, setupRate: 40, setupMin: 6000 }, complete_website: { rate: 85, min: 25000, setupRate: 50, setupMin: 10000 }, college: { rate: 100, min: 30000, setupRate: 50, setupMin: 15000 } };
+const TIER_DEFAULTS = { website_only: { rate: 0, min: 6000, setupRate: 0, setupMin: 0 }, starter: { rate: 0, min: 3000, setupRate: 0, setupMin: 0 }, basic: { rate: 30, min: 6000, setupRate: 30, setupMin: 4000 }, core: { rate: 45, min: 9000, setupRate: 30, setupMin: 4000 }, complete: { rate: 70, min: 18000, setupRate: 40, setupMin: 6000 }, complete_website: { rate: 85, min: 25000, setupRate: 50, setupMin: 10000 }, college: { rate: 100, min: 30000, setupRate: 50, setupMin: 15000 } };
 const TIER_MODULES = { website_only: [], starter: ['fees','attendance','communications'], basic: ['fees','attendance','exams','communications'], core: ['fees','attendance','exams','communications','timetable_homework','staff_basic'], complete: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'], complete_website: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'], college: ['fees','attendance','exams','accounting','staff_basic','staff_payroll','inventory','hostel','transport','library','timetable_homework','communications'] };
 // Yearly and one-time setup for a per-student plan: the larger of the minimum and rate x students.
 function tierPrice(tier, n) {
@@ -2467,7 +2467,7 @@ function updatePlanStudentsHint() {
   if (planType === 'website_only') { h.textContent = ''; return; }
   const n = parseInt($('#fPlanStudents').value, 10) || 0;
   if (!n) { h.textContent = ''; return; }
-  if (planType === 'starter') { h.textContent = n <= 100 ? 'Free: no setup and no yearly fee.' : 'Starter is free only up to 100 students. Choose a paid plan.'; return; }
+  if (planType === 'starter') { h.textContent = n <= 100 ? 'Flat yearly fee, no setup charge.' : 'Starter is only for up to 100 students. Choose a paid plan.'; return; }
   const p = tierPrice(planType, n);
   h.textContent = 'Yearly ₹' + p.yearly.toLocaleString('en-IN') + ' (₹' + p.t.rate + ' per student, minimum ₹' + p.t.min.toLocaleString('en-IN') + '). One-time setup ₹' + p.setup.toLocaleString('en-IN') + ' (₹' + p.t.setupRate + ' per student, minimum ₹' + p.t.setupMin.toLocaleString('en-IN') + ').';
 }
@@ -2480,7 +2480,7 @@ function applyPlanDefaults() {
   $('#fBillingPlan').value = PLAN_TYPE_LABELS[planType] || '';
   if (TIER_KEYS.includes(planType)) {
     const n = parseInt($('#fPlanStudents').value, 10) || 0;
-    $('#fBillingAmount').value = (n || planType === 'website_only') && !(planType === 'starter') ? tierPrice(planType, n).yearly : (planType === 'starter' ? 0 : '');
+    $('#fBillingAmount').value = (n || planType === 'website_only' || planType === 'starter') ? tierPrice(planType, n || 1).yearly : '';
     return;
   }
   if (planType === 'erp_all_modules' && settingsCache.defaultPriceErpAllModules != null) {
@@ -3759,7 +3759,7 @@ makeModal('priceModalOv', `
   <div class="field" style="margin-bottom:0;"><label>How should schools pay you? (UPI ID, bank name, account number, IFSC)</label><textarea id="bz_pay" placeholder="e.g. UPI: yourname@upi&#10;Bank: ... A/c: ... IFSC: ..."></textarea></div></div>
   <div style="background:#FFF6E3; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
   <h4 style="margin:0 0 8px; color:#A85F0B;">② What you charge <span style="font-weight:400; font-size:0.8em;">(in rupees. Leave empty if not decided)</span></h4>
-  <div class="modal-sub" style="margin:0 0 6px;"><b>Per-student plans</b> (the price list on svmedtech.com). Each fee = the larger of the minimum and rate x students. Starter is free up to 100 students.</div>
+  <div class="modal-sub" style="margin:0 0 6px;"><b>Per-student plans</b> (the price list on svmedtech.com). Each fee = the larger of the minimum and rate x students. Starter is a flat yearly fee for up to 100 students, with no setup charge.</div>
   <div id="pr_tiers" style="overflow-x:auto; margin-bottom:12px;"></div>
   <div class="modal-sub" style="margin:0 0 6px;"><b>Older plans</b> (only for schools already on them). <b>Every year</b> (renewal)</div>
   <div class="grid-2"><div class="field"><label>All modules</label><input type="number" id="pr_all" min="0" step="1"></div>
@@ -3804,7 +3804,7 @@ makeModal('priceModalOv', `
   <div class="modal-error" id="pr_err"></div>
   <div class="modal-actions"><div></div><div class="right"><button type="button" class="btn btn-light" id="pr_close">Close</button><button type="button" class="btn btn-accent" id="pr_save">Save</button></div></div>`, true);
 $('#pr_tiers').innerHTML = '<table style="width:100%; font-size:0.8rem;"><thead><tr><th style="text-align:left;">Plan</th><th>Per student / year</th><th>Yearly minimum</th><th>Setup per student</th><th>Setup minimum</th></tr></thead><tbody>' +
-  TIER_KEYS.filter(k => k !== 'starter').map(k => `<tr><td>${esc(PLAN_TYPE_LABELS[k])}</td>${['rate', 'min', 'setupRate', 'setupMin'].map(f => `<td><input type="number" min="0" step="1" data-tier="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
+  TIER_KEYS.map(k => `<tr><td>${esc(PLAN_TYPE_LABELS[k])}</td>${['rate', 'min', 'setupRate', 'setupMin'].map(f => `<td><input type="number" min="0" step="1" data-tier="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
 $('#pr_addons').innerHTML = '<table style="width:100%; font-size:0.82rem; border-collapse:collapse;"><thead><tr><th style="text-align:left;">Add-on</th><th>Price</th><th>Minimum</th><th>Setup (once)</th></tr></thead><tbody>' +
   Object.keys(PLAN_ADDON_LABELS).map(k => `<tr><td>${esc(PLAN_ADDON_LABELS[k])} <span style="color:#6B7280;">(${esc(ADDON_UNIT_NOTE[ADDON_DEFAULTS[k].unit])})</span></td>${['rate', 'min', 'setup'].map(f => `<td><input type="number" min="0" step="1" data-addon="${k}" data-f="${f}" style="width:100%; min-width:70px;"></td>`).join('')}</tr>`).join('') + '</tbody></table>';
 $('#pr_mods').innerHTML = PRICE_MODS.map(m => `<div class="field"><label>${esc(PLAN_MODULE_LABELS[m] || m)}</label><input type="number" min="0" data-pm="${m}"></div>`).join('');
@@ -4318,7 +4318,7 @@ $('#ob_next').addEventListener('click', async () => {
     if (OB.step === 0) {
       if (OB.planType === 'erp_selected_modules' && !OB.modules.length) throw new Error('Tick at least one module.');
       if (TIER_KEYS.includes(OB.planType) && OB.planType !== 'website_only' && !(parseInt(OB.students, 10) > 0)) throw new Error('Type the number of students.');
-      if (OB.planType === 'starter' && parseInt(OB.students, 10) > 100) throw new Error('Starter is free only up to 100 students. Choose a paid plan.');
+      if (OB.planType === 'starter' && parseInt(OB.students, 10) > 100) throw new Error('Starter is only for up to 100 students. Choose a paid plan.');
       OB.step = 1; obDraw();
     } else if (OB.step === 1) {
       if (!OB.name) throw new Error('Type the school name.');

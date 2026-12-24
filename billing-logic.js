@@ -23,7 +23,7 @@ export const PLAN_LABELS = {
 };
 // The five per-student plans on svmedtech.com (2026 price list). Older schools keep the three legacy plan types above.
 export const TIER_LABELS = {
-  starter: 'Starter (free up to 100 students)',
+  starter: 'Starter (up to 100 students, flat yearly fee)',
   basic: 'Basic',
   core: 'Core',
   complete: 'Complete',
@@ -33,7 +33,7 @@ export const TIER_LABELS = {
 };
 export const TIER_KEYS = Object.keys(TIER_LABELS);
 export const TIER_DEFAULTS = {
-  starter: { rate: 0, min: 0, setupRate: 0, setupMin: 0 },
+  starter: { rate: 0, min: 3000, setupRate: 0, setupMin: 0 },
   basic: { rate: 30, min: 6000, setupRate: 30, setupMin: 4000 },
   core: { rate: 45, min: 9000, setupRate: 30, setupMin: 4000 },
   complete: { rate: 70, min: 18000, setupRate: 40, setupMin: 6000 },
@@ -41,7 +41,7 @@ export const TIER_DEFAULTS = {
   // Junior and degree colleges: one list, every module, no website. The final price is agreed in the written quote.
   college: { rate: 100, min: 30000, setupRate: 50, setupMin: 15000 },
   // A school that has only the website (hosting, SSL, backup, small updates): one flat yearly fee, no per-student part, no setup fee.
-  website_only: { rate: 0, min: 5000, setupRate: 0, setupMin: 0 },
+  website_only: { rate: 0, min: 6000, setupRate: 0, setupMin: 0 },
 };
 // Which ERP modules each plan switches on (the school's ERP reads plan_modules).
 const CORE_SET = ['fees', 'attendance', 'exams', 'communications'];
@@ -188,6 +188,8 @@ export function priceFor({ planType, planModules, cfg, bundle, includeSetup = tr
     if (n < 1) return { lines, missing: ['number of students'], plan };
     if (plan === 'starter') {
       if (n > STARTER_FREE_LIMIT) return { lines, missing: ['Starter is free only up to ' + STARTER_FREE_LIMIT + ' students; choose a paid plan'], plan };
+      const st = tierAmounts('starter', n, c);
+      if (includeSubscription && st.yearly > 0) lines.push({ kind: 'subscription', description: 'Yearly subscription, Starter (up to ' + STARTER_FREE_LIMIT + ' students, no setup charge)', qty: 1, rate: st.yearly, amount: st.yearly });
       return { lines, missing, plan };
     }
     const a = tierAmounts(plan, n, c), L = TIER_LABELS[plan];
@@ -281,9 +283,8 @@ export function quoteCalc(input, cfg) {
   } else if (plan === 'starter') {
     if (students > STARTER_FREE_LIMIT) { warnings.push('Starter is only for up to ' + STARTER_FREE_LIMIT + ' students. Choose a paid plan.'); return out; }
     const t = Object.assign({}, TIER_DEFAULTS.starter, (c.tiers || {}).starter);
-    if (!(t.min > 0)) warnings.push('Starter is free in your price list, but svmedtech.com says Rs 3,000 a year. Change it in Billing setup if the website is right.');
     lines.push({ kind: 'subscription', description: 'Yearly subscription, Starter (up to ' + STARTER_FREE_LIMIT + ' students)', qty: 1, rate: t.min, amount: t.min });
-    out.planYearly = t.min; rows.push({ label: 'Starter, yearly', amount: t.min, note: 'Up to ' + STARTER_FREE_LIMIT + ' students, free setup' });
+    out.planYearly = t.min; rows.push({ label: 'Starter, yearly', amount: t.min, note: 'Up to ' + STARTER_FREE_LIMIT + ' students, no setup charge' });
   } else {
     const a = tierAmounts(plan, students, c), L = TIER_LABELS[plan];
     const yRaw = a.t.rate * students, sRaw = a.t.setupRate * students;
