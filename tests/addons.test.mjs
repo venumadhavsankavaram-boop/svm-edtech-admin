@@ -29,4 +29,8 @@ t('Spoken English can be ticked: known key, a tick box and a label', () => {
   assert.ok(/const PLAN_ADDON_KEYS = \[[^\]]*'spoken'/.test(srv));
   assert.ok(ui.includes('class="plan-addon-cb" value="spoken"') && ui.includes("spoken: 'Spoken English'"));
 });
+t('Learning Support can be ticked: known key, a tick box and a label', () => {
+  assert.ok(/const PLAN_ADDON_KEYS = \[[^\]]*'learnsupport'/.test(srv));
+  assert.ok(ui.includes('class="plan-addon-cb" value="learnsupport"') && ui.includes("learnsupport: 'Learning Support'"));
+});
 console.log('addons: ' + n + ' passed');

@@ -939,7 +939,7 @@ function cleanStudents(v) { const n = parseInt(v, 10); return v === '' || v == n
 // Shared by POST /api/schools and PUT /api/schools/:id. Returns { planType,
 // planModules } (both normalized/validated) or throws a 400-worthy message.
 // Optional add-ons a school can have on top of its plan. Unknown names are dropped.
-const PLAN_ADDON_KEYS = ['scouts', 'followup', 'biometric', 'bustrack', 'appraisal', 'retention', 'spoken', 'helperapp'];
+const PLAN_ADDON_KEYS = ['scouts', 'followup', 'biometric', 'bustrack', 'appraisal', 'retention', 'spoken', 'helperapp', 'learnsupport'];
 function cleanAddons(v) { return Array.isArray(v) ? PLAN_ADDON_KEYS.filter(k => v.includes(k)) : []; }
 // When a school takes the 3-year lock, freeze today's rates for its plan and add-ons and stamp when the lock ends.
 // A lock already stored is kept as it is (it never moves forward by itself), unless the lock is switched off.
